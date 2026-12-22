@@ -18,7 +18,8 @@
 - A key id is 1 to 16 characters from `a-z` and `0-9`. It is public, so it must not say anything about the key. An id
   belongs to one key forever: never give it to another, not even after removing the first.
 - The material is 32 random bytes in Base64URL without padding. Every key has its own, made independently of the others.
-- `primaryFrom` is in UTC, always ends in `Z`, and no two keys share one.
+- `primaryFrom` is in UTC, written like `2026-12-01T00:00:00Z`: a four-digit year, the seconds and the final `Z` are
+  required, and up to nine digits of a second are allowed. No two keys share one.
 
 Anything else in the document is refused, repeated or unknown fields included. `Keyset.generateJson()` writes a keyset with
 one key in each section.
