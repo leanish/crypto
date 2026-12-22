@@ -7,14 +7,13 @@ package io.github.leanish.crypto.secretservice;
 
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
-import java.time.Clock;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import io.github.leanish.crypto.Crypto;
 import io.github.leanish.crypto.KeyConfigurationException;
-import io.github.leanish.crypto.Keyset;
 import io.github.leanish.secretservice.RawSecret;
 
 /** The {@link Crypto} of the last valid keyset. */
@@ -23,13 +22,13 @@ final class CurrentCrypto {
     private static final Logger LOGGER = System.getLogger(SecretCrypto.class.getName());
 
     private final String keysetProperty;
-    private final Clock clock;
+    private final Function<RawSecret, Crypto> build;
     private final CompletableFuture<Void> firstOutcome = new CompletableFuture<>();
     private volatile State state = new State(Optional.empty(), Optional.empty());
 
-    CurrentCrypto(String keysetProperty, Clock clock) {
+    CurrentCrypto(String keysetProperty, Function<RawSecret, Crypto> build) {
         this.keysetProperty = keysetProperty;
-        this.clock = clock;
+        this.build = build;
     }
 
     /**
@@ -38,7 +37,7 @@ final class CurrentCrypto {
      */
     void replaceWith(RawSecret keyset) {
         try {
-            state = new State(Optional.of(Crypto.of(Keyset.fromJson(keyset.value()), clock)), Optional.empty());
+            state = new State(Optional.of(build.apply(keyset)), Optional.empty());
         } catch (KeyConfigurationException e) {
             reject(e, e::again);
         } catch (IllegalStateException e) {
@@ -62,19 +61,17 @@ final class CurrentCrypto {
     Snapshot get() {
         firstOutcome.join();
         State now = state;
-        Optional<RuntimeException> rejection = now.rejection().map(Supplier::get);
-        return new Snapshot(
-                now.crypto().orElseThrow(() -> rejection.orElseGet(
-                        () -> new IllegalStateException("Reading the keyset ended in an error"))),
-                rejection);
+        Crypto crypto = now.crypto().orElseThrow(() -> now.rejection().map(Supplier::get)
+                .orElseGet(() -> new IllegalStateException("Reading the keyset ended in an error")));
+        return new Snapshot(crypto, now.rejection());
     }
 
     /**
      * What an operation uses, read at once.
      *
-     * @param rejection why this is an older keyset than the last one read, if it is. Each snapshot has its own exception.
+     * @param rejection why this is an older keyset than the last one read, if it is, as a new exception each time
      */
-    record Snapshot(Crypto crypto, Optional<RuntimeException> rejection) { }
+    record Snapshot(Crypto crypto, Optional<Supplier<RuntimeException>> rejection) { }
 
     private record State(Optional<Crypto> crypto, Optional<Supplier<RuntimeException>> rejection) { }
 }

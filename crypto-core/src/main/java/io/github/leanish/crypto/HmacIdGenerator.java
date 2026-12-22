@@ -5,7 +5,6 @@
  */
 package io.github.leanish.crypto;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /** Derives the identifiers of one domain. */
@@ -25,9 +24,9 @@ final class HmacIdGenerator implements IdGenerator {
         if (given.isEmpty()) {
             throw new IllegalArgumentException("An identifier needs at least one part");
         }
-        List<byte[]> input = new ArrayList<>();
-        Tuple.write(List.of("crypto-id", domain), input::add);
-        Tuple.write(given, input::add);
-        return Base64Url.encode(Hmac.sha256(key.bytes(), input));
+        Hmac hmac = Hmac.with(key.bytes());
+        Tuple.write(List.of("crypto-id", domain), hmac::add);
+        Tuple.write(given, hmac::add);
+        return Base64Url.encode(hmac.code());
     }
 }

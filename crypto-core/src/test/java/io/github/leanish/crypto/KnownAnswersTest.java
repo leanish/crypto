@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +25,8 @@ import io.github.leanish.crypto.KnownAnswers.TokenAnswer;
 class KnownAnswersTest {
 
     private static final HexFormat HEX = HexFormat.of();
+    /** The message of this length ends in the last ASCII character. The ones up to it are texts, and the longer ones aren't. */
+    private static final int LONGEST_TEXT = 121;
 
     @ParameterizedTest
     @MethodSource("tokens")
@@ -59,6 +62,10 @@ class KnownAnswersTest {
         }
 
         assertThat(HEX.formatHex(Digests.sha256(message))).isEqualTo(answer.digest());
+        if (message.length <= LONGEST_TEXT) {
+            assertThat(Digests.sha256(new String(message, StandardCharsets.UTF_8)))
+                    .isEqualTo(Base64.getUrlEncoder().withoutPadding().encodeToString(HEX.parseHex(answer.digest())));
+        }
     }
 
     @ParameterizedTest

@@ -5,29 +5,47 @@
  */
 package io.github.leanish.crypto;
 
-import java.security.GeneralSecurityException;
-import java.util.List;
+import java.util.concurrent.Callable;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-/** HMAC-SHA-256. */
+/** HMAC-SHA-256 of pieces given one at a time. */
 final class Hmac {
 
     private static final String ALGORITHM = "HmacSHA256";
 
-    private Hmac() { }
+    private final Mac mac;
 
-    /** The code of these pieces, one after the other. */
-    static byte[] sha256(byte[] key, List<byte[]> pieces) {
-        try {
+    private Hmac(Mac mac) {
+        this.mac = mac;
+    }
+
+    static Hmac with(byte[] key) {
+        return new Hmac(withoutDetails(() -> {
             Mac mac = Mac.getInstance(ALGORITHM);
             mac.init(new SecretKeySpec(key, ALGORITHM));
-            pieces.forEach(mac::update);
-            return mac.doFinal();
-        } catch (GeneralSecurityException | RuntimeException e) {
-            // Names the class only: there is no telling what a provider's exception quotes.
-            throw new IllegalStateException("This Java runtime can't use " + ALGORITHM + ": " + e.getClass().getName());
+            return mac;
+        }));
+    }
+
+    void add(byte[] piece) {
+        withoutDetails(() -> {
+            mac.update(piece);
+            return mac;
+        });
+    }
+
+    /** The code of the pieces, one after the other. */
+    byte[] code() {
+        return withoutDetails(mac::doFinal);
+    }
+
+    private static <T> T withoutDetails(Callable<T> step) {
+        try {
+            return step.call();
+        } catch (Exception e) {
+            throw ProviderFailure.of(ALGORITHM, e);
         }
     }
 }

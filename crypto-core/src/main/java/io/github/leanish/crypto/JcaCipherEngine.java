@@ -39,7 +39,7 @@ final class JcaCipherEngine implements CipherEngine {
         try {
             return new SecureRandom();
         } catch (RuntimeException e) {
-            throw new IllegalStateException("This Java runtime can't make random numbers: " + e.getClass().getName());
+            throw ProviderFailure.of("SecureRandom", e);
         }
     }
 

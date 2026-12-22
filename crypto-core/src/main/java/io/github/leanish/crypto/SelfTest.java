@@ -8,7 +8,6 @@ package io.github.leanish.crypto;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HexFormat;
-import java.util.List;
 
 /** Checks the runtime's cryptography, mostly against known answers, with keys that are never used for anything else. */
 final class SelfTest {
@@ -29,10 +28,16 @@ final class SelfTest {
     /** Fails with {@link IllegalStateException} when anything is wrong. */
     static void run(CipherEngine engine) {
         if (!passes(engine)
-                || !Arrays.equals(Hmac.sha256(KEY, List.of(MESSAGE)), HMAC)
+                || !Arrays.equals(codeOfMessage(), HMAC)
                 || !Arrays.equals(Digests.sha256(MESSAGE), DIGEST)) {
             throw new IllegalStateException("The cryptography self-test gave a wrong answer");
         }
+    }
+
+    private static byte[] codeOfMessage() {
+        Hmac hmac = Hmac.with(KEY);
+        hmac.add(MESSAGE);
+        return hmac.code();
     }
 
     private static boolean passes(CipherEngine engine) {

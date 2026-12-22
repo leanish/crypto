@@ -37,9 +37,15 @@ public final class Keyset {
     /**
      * Writes a new keyset with one key to encrypt, from now on, and one to derive identifiers. To rotate, don't replace the
      * document: add a key from a new one to the existing document.
+     *
+     * @throws IllegalStateException when the Java runtime can't make random numbers
      */
     public static String generateJson() {
-        return new KeysetGenerator(new SecureRandom()).generate(Instant.now());
+        try {
+            return new KeysetGenerator(new SecureRandom()).generate(Instant.now());
+        } catch (RuntimeException e) {
+            throw ProviderFailure.of("SecureRandom", e);
+        }
     }
 
     /** The keys to encrypt with, starting with the one that takes over last. */

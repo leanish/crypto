@@ -51,7 +51,12 @@ class ProviderFailuresTest {
 
     @Test
     void startingFailsWithoutDetails() {
-        assertFailsWithoutDetails(() -> Crypto.of(Keysets.of("a")), "random");
+        assertFailsWithoutDetails(() -> Crypto.of(Keysets.of("a")), "SecureRandom");
+    }
+
+    @Test
+    void newKeysetsFailWithoutDetails() {
+        assertFailsWithoutDetails(Keyset::generateJson, "SecureRandom");
     }
 
     private static void assertFailsWithoutDetails(ThrowingCallable operation, String subject) {

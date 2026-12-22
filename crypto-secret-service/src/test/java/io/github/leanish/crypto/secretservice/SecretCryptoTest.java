@@ -23,7 +23,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
@@ -34,7 +33,6 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -72,14 +70,12 @@ class SecretCryptoTest {
     private final Encryptor encryptor = crypto.forPurpose("test");
 
     private final List<String> warnings = new ArrayList<>();
-    private volatile Runnable whenWarned = () -> { };
     private final Logger logger = Logger.getLogger(SecretCrypto.class.getName());
     private final Handler handler = new Handler() {
         @Override
         public void publish(LogRecord entry) {
             warnings.add(entry.getMessage());
             assertThat(entry.getThrown()).isNull();
-            whenWarned.run();
         }
 
         @Override
@@ -438,56 +434,6 @@ class SecretCryptoTest {
         } finally {
             thread.shutdownNow();
         }
-    }
-
-    /** The first keyset is invalid because the warning is where a test can hold its reading. */
-    @Test
-    @Timeout(30)
-    void waitsForTheFirstKeyset() throws Exception {
-        store.put(SECRET, INVALID);
-        CountDownLatch reading = new CountDownLatch(1);
-        CountDownLatch goOn = new CountDownLatch(1);
-        whenWarned = () -> {
-            reading.countDown();
-            await(goOn);
-        };
-        FutureTask<String> first = new FutureTask<>(() -> encryptor.encrypt("abc"));
-        FutureTask<String> second = new FutureTask<>(() -> encryptor.encrypt("abc"));
-        new Thread(first).start();
-        await(reading);
-
-        Thread waiting = new Thread(second);
-        waiting.start();
-        while (waiting.getState() != Thread.State.WAITING) {
-            Thread.onSpinWait();
-        }
-        goOn.countDown();
-
-        assertThatThrownBy(first::get).hasCauseInstanceOf(KeyConfigurationException.class);
-        assertThatThrownBy(second::get).hasCauseInstanceOf(KeyConfigurationException.class);
-        assertThat(store.currentFetches(SECRET)).isEqualTo(1);
-    }
-
-    @Test
-    @Timeout(30)
-    void doesNotWaitForALaterKeyset() throws Exception {
-        store.put(SECRET, keyset("a"));
-        encryptor.encrypt("abc");
-        store.rotate(SECRET, INVALID);
-        CountDownLatch reading = new CountDownLatch(1);
-        CountDownLatch goOn = new CountDownLatch(1);
-        whenWarned = () -> {
-            reading.countDown();
-            await(goOn);
-        };
-        FutureTask<Void> refresh = new FutureTask<>(() -> secrets.updateLatest(SECRET), null);
-        new Thread(refresh).start();
-        await(reading);
-
-        assertThat(encryptor.encrypt("abc")).startsWith("v1.a.");
-
-        goOn.countDown();
-        refresh.get();
     }
 
     @Test

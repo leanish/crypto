@@ -14,6 +14,7 @@ import io.github.leanish.crypto.Crypto;
 import io.github.leanish.crypto.Encryptor;
 import io.github.leanish.crypto.IdGenerator;
 import io.github.leanish.crypto.KeyConfigurationException;
+import io.github.leanish.crypto.Keyset;
 import io.github.leanish.crypto.UnknownKeyException;
 import io.github.leanish.crypto.secretservice.CurrentCrypto.Snapshot;
 import io.github.leanish.secretservice.RawSecret;
@@ -47,11 +48,14 @@ public final class SecretCrypto {
     /**
      * Uses the keyset of a property, without reading it from the store yet.
      *
+     * @param keysetProperty the property's name, a constant of the application. It can't be a secret: exceptions and logs
+     *     show it
      * @throws IllegalStateException when the property has no value
      */
     public static SecretCrypto of(SecretService secrets, String keysetProperty, Options options) {
         Objects.requireNonNull(options, "options");
-        CurrentCrypto current = new CurrentCrypto(keysetProperty, options.clock());
+        CurrentCrypto current = new CurrentCrypto(
+                keysetProperty, keyset -> Crypto.of(Keyset.fromJson(keyset.value()), options.clock()));
         // Without withAutoUpdateOn: it would also try the store's previous document, and a key removed from the current one
         // would keep working.
         SecretExecutor<RawSecret> executor = secrets.executorBuilderFor(keysetProperty, RawSecret.class)
@@ -110,7 +114,7 @@ public final class SecretCrypto {
             try {
                 return operation.apply(now.crypto());
             } catch (UnknownKeyException e) {
-                now.rejection().ifPresent(e::addSuppressed);
+                now.rejection().ifPresent(rejection -> e.addSuppressed(rejection.get()));
                 throw e;
             }
         });
@@ -143,8 +147,9 @@ public final class SecretCrypto {
      * How a {@link SecretCrypto} follows its keyset.
      *
      * @param refreshInterval how long after reading the keyset an operation reads it again
-     * @param missRefreshInterval how long after a read caused by a token with an unknown key another token can cause one,
-     *     which bounds what made-up tokens cost. If the clock goes back, one can at once
+     * @param missRefreshInterval how long after a token with an unknown key asks for a read of the keyset another token can
+     *     ask for one, which bounds what made-up tokens cost. If the clock goes back, one can at once. While another read is
+     *     under way, these wait for it, and then follow one another
      * @param clock measures {@code missRefreshInterval} and decides which key encrypts; {@code refreshInterval} goes by
      *     secret-service's clock
      */

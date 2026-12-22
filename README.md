@@ -40,8 +40,8 @@ Tokens have limits that callers have to know:
 
 - A token isn't tied to a record: moved to another one with the same purpose and kind of content (text or bytes), it
   decrypts there.
-- It has no expiry, and an old one can be replayed. If that matters, put a timestamp in the plaintext and refuse the old
-  ones after decrypting them.
+- It has no expiry, and an old one can be replayed. A timestamp in the plaintext lets the application refuse the ones that
+  are too old after decrypting them; within the time it accepts, they can still be replayed.
 - Never use a token as plaintext because it failed to decrypt.
 
 ### Errors
@@ -67,8 +67,9 @@ Encryptor tokens = crypto.forPurpose("oauth-access-token");
 The property holds the keyset or a reference to a stored one. The first operation reads it, and operations read it again:
 
 - every 5 minutes (`refreshInterval`), to get new keys, schedule changes and removals;
-- when a token names a key it doesn't have, at most once every 30 seconds (`missRefreshInterval`) and once each time the
-  clock goes back, so that made-up tokens can't flood the store.
+- when a token names a key it doesn't have. Tokens can ask for this once every 30 seconds (`missRefreshInterval`) and once
+  each time the clock goes back, so that made-up ones can't flood the store. While another read is under way, these wait
+  for it, and then follow one another.
 
 If the service has a `minRefetchInterval`, these reads can get the last answer again instead of asking the store.
 

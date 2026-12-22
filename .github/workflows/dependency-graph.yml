@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: leanish/secret-service
-          ref: SECRET_SERVICE_SHA
+          ref: ea0cb88451c6781614a7f697a648458903bf1a99
           persist-credentials: false
           path: secret-service
 

@@ -6,48 +6,78 @@
 package io.github.leanish.crypto.secretservice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
-import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.security.MessageDigestSpi;
 import java.security.Provider;
 import java.security.ProviderException;
 import java.security.Security;
-import java.time.Clock;
-import java.util.concurrent.FutureTask;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import io.github.leanish.crypto.Crypto;
 import io.github.leanish.crypto.Keyset;
+import io.github.leanish.crypto.secretservice.CurrentCrypto.Snapshot;
 import io.github.leanish.secretservice.RawSecret;
 
 class CurrentCryptoTest {
 
-    private final CurrentCrypto current = new CurrentCrypto("crypto.keyset", Clock.systemUTC());
+    private static final RawSecret FIRST = new RawSecret(Keyset.generateJson());
+    private static final RawSecret SLOW = new RawSecret(Keyset.generateJson());
+
+    private final CountDownLatch readingSlowly = new CountDownLatch(1);
+    private final CountDownLatch goOn = new CountDownLatch(1);
+    private final CurrentCrypto current = new CurrentCrypto("crypto.keyset", this::read);
+    private final ExecutorService threads = Executors.newCachedThreadPool();
+
+    @AfterEach
+    void letEveryThreadEnd() {
+        goOn.countDown();
+        threads.shutdown();
+    }
 
     @Test
-    @Timeout(30)
     void makesTheFirstOperationsWaitForTheKeyset() throws Exception {
-        FutureTask<Crypto> operation = new FutureTask<>(() -> current.get().crypto());
-        Thread thread = new Thread(operation);
-        thread.start();
-        while (thread.getState() != Thread.State.WAITING) {
-            Thread.onSpinWait();
-        }
+        threads.submit(() -> current.replaceWith(SLOW));
+        assertThat(readingSlowly.await(10, TimeUnit.SECONDS)).isTrue();
 
-        current.replaceWith(new RawSecret(Keyset.generateJson()));
+        Future<Snapshot> operation = threads.submit(current::get);
 
-        assertThat(operation.get()).isSameAs(current.get().crypto());
+        assertThatThrownBy(() -> operation.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+        goOn.countDown();
+        assertThat(operation.get(10, TimeUnit.SECONDS).crypto()).isSameAs(current.get().crypto());
+    }
+
+    @Test
+    void doesNotMakeOperationsWaitForALaterKeyset() throws Exception {
+        current.replaceWith(FIRST);
+        Crypto first = current.get().crypto();
+        Future<?> replacement = threads.submit(() -> current.replaceWith(SLOW));
+        assertThat(readingSlowly.await(10, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(threads.submit(current::get).get(10, TimeUnit.SECONDS).crypto()).isSameAs(first);
+
+        goOn.countDown();
+        replacement.get(10, TimeUnit.SECONDS);
+        assertThat(current.get().crypto()).isNotSameAs(first);
     }
 
     @Test
     void reportsAJavaRuntimeThatDoesNotWork() {
         Security.insertProviderAt(new FailingProvider(), 1);
         try {
-            current.replaceWith(new RawSecret(Keyset.generateJson()));
+            current.replaceWith(FIRST);
         } finally {
             Security.removeProvider(FailingProvider.NAME);
         }
@@ -59,11 +89,25 @@ class CurrentCryptoTest {
 
     @Test
     @Timeout(30)
-    @SuppressWarnings("NullAway") // stands for an error while the first keyset is being read
     void doesNotMakeOperationsWaitForeverAfterAnError() {
-        assertThatNullPointerException().isThrownBy(() -> current.replaceWith(null));
+        CurrentCrypto failing = new CurrentCrypto("crypto.keyset", keyset -> {
+            throw new StackOverflowError();
+        });
+        assertThatExceptionOfType(StackOverflowError.class).isThrownBy(() -> failing.replaceWith(FIRST));
 
-        assertThatIllegalStateException().isThrownBy(current::get).withMessageContaining("ended in an error");
+        assertThatIllegalStateException().isThrownBy(failing::get).withMessageContaining("ended in an error");
+    }
+
+    private Crypto read(RawSecret keyset) {
+        if (keyset.equals(SLOW)) {
+            readingSlowly.countDown();
+            try {
+                goOn.await();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        return Crypto.of(Keyset.fromJson(keyset.value()));
     }
 
     private static final class FailingProvider extends Provider {

@@ -11,8 +11,7 @@ package io.github.leanish.crypto;
  * <p>A token decrypts for as long as its key is in the keyset. It has no expiry, and it isn't tied to the record it was made
  * for: it decrypts wherever the purpose and the kind of content, text or bytes, are the same.
  *
- * <p>Each encryption uses a new random nonce, so the same plaintext gives a different token each time. That holds while its
- * key is within its limit of 2<sup>32</sup> encryptions, which this library doesn't count.
+ * <p>Each encryption draws a random nonce. A key has a limit of 2<sup>32</sup> encryptions, which this library doesn't count.
  */
 public interface Encryptor {
 
