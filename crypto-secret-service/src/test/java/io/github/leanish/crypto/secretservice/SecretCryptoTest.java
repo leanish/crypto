@@ -153,6 +153,18 @@ class SecretCryptoTest {
     }
 
     @Test
+    void readsTheKeysetForUnknownKeysAfterTheClockGoesBack() {
+        store.put(SECRET, keyset("a"));
+        encryptor.encrypt("abc");
+        assertUnknownKey("b");
+        store.rotate(SECRET, keyset("a", "b"));
+
+        clock.advance(Duration.ofHours(-1));
+
+        assertThat(encryptor.decrypt(encryptedUnder("b"))).isEqualTo("abc");
+    }
+
+    @Test
     void readsTheKeysetOnceForUnknownKeysOfSeveralThreads() throws Exception {
         store.put(SECRET, keyset("a"));
         encryptor.encrypt("abc");

@@ -23,10 +23,13 @@ final class MissThrottle {
         this.clock = clock;
     }
 
-    /** Whether the caller can read the keyset now. If so, nobody else can until the interval has passed. */
+    /**
+     * Whether the caller can read the keyset now. If so, nobody else can until the interval has passed, or the clock has
+     * gone back: waiting for it to catch up could take much longer than the interval.
+     */
     synchronized boolean tryStart() {
         Instant now = clock.instant();
-        if (lastStart != null && now.isBefore(lastStart.plus(interval))) {
+        if (lastStart != null && !now.isBefore(lastStart) && now.isBefore(lastStart.plus(interval))) {
             return false;
         }
         lastStart = now;
