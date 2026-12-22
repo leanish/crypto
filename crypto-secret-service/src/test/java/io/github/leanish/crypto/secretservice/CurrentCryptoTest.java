@@ -7,7 +7,6 @@ package io.github.leanish.crypto.secretservice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
@@ -16,15 +15,13 @@ import java.security.Provider;
 import java.security.ProviderException;
 import java.security.Security;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 
 import io.github.leanish.crypto.Crypto;
 import io.github.leanish.crypto.Keyset;
@@ -39,38 +36,37 @@ class CurrentCryptoTest {
     private final CountDownLatch readingSlowly = new CountDownLatch(1);
     private final CountDownLatch goOn = new CountDownLatch(1);
     private final CurrentCrypto current = new CurrentCrypto("crypto.keyset", this::read);
-    private final ExecutorService threads = Executors.newCachedThreadPool();
 
     @AfterEach
-    void letEveryThreadEnd() {
+    void letTheSlowReadingEnd() {
         goOn.countDown();
-        threads.shutdown();
     }
 
     @Test
     void makesTheFirstOperationsWaitForTheKeyset() throws Exception {
-        threads.submit(() -> current.replaceWith(SLOW));
+        FutureTask<Void> firstReading = replaceInBackground(SLOW);
         assertThat(readingSlowly.await(10, TimeUnit.SECONDS)).isTrue();
 
-        Future<Snapshot> operation = threads.submit(current::get);
+        FutureTask<Snapshot> operation = getInBackground(current);
 
         assertThatThrownBy(() -> operation.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
         goOn.countDown();
-        assertThat(operation.get(10, TimeUnit.SECONDS).crypto()).isSameAs(current.get().crypto());
+        firstReading.get(10, TimeUnit.SECONDS);
+        assertThat(operation.get(10, TimeUnit.SECONDS).crypto()).isSameAs(cryptoOf(current));
     }
 
     @Test
     void doesNotMakeOperationsWaitForALaterKeyset() throws Exception {
         current.replaceWith(FIRST);
-        Crypto first = current.get().crypto();
-        Future<?> replacement = threads.submit(() -> current.replaceWith(SLOW));
+        Crypto first = cryptoOf(current);
+        FutureTask<Void> replacement = replaceInBackground(SLOW);
         assertThat(readingSlowly.await(10, TimeUnit.SECONDS)).isTrue();
 
-        assertThat(threads.submit(current::get).get(10, TimeUnit.SECONDS).crypto()).isSameAs(first);
+        assertThat(cryptoOf(current)).isSameAs(first);
 
         goOn.countDown();
         replacement.get(10, TimeUnit.SECONDS);
-        assertThat(current.get().crypto()).isNotSameAs(first);
+        assertThat(cryptoOf(current)).isNotSameAs(first);
     }
 
     @Test
@@ -82,20 +78,44 @@ class CurrentCryptoTest {
             Security.removeProvider(FailingProvider.NAME);
         }
 
-        Throwable first = catchThrowable(current::get);
+        Throwable first = catchThrowable(() -> cryptoOf(current)).getCause();
         assertThat(first).isInstanceOf(IllegalStateException.class).hasMessageContaining("SHA-256");
-        assertThatIllegalStateException().isThrownBy(current::get).withMessage(first.getMessage()).isNotSameAs(first);
+        assertThatThrownBy(() -> cryptoOf(current)).cause()
+                .isInstanceOf(IllegalStateException.class).hasMessage(first.getMessage()).isNotSameAs(first);
     }
 
     @Test
-    @Timeout(30)
     void doesNotMakeOperationsWaitForeverAfterAnError() {
         CurrentCrypto failing = new CurrentCrypto("crypto.keyset", keyset -> {
             throw new StackOverflowError();
         });
         assertThatExceptionOfType(StackOverflowError.class).isThrownBy(() -> failing.replaceWith(FIRST));
 
-        assertThatIllegalStateException().isThrownBy(failing::get).withMessageContaining("ended in an error");
+        assertThatThrownBy(() -> cryptoOf(failing)).isInstanceOf(ExecutionException.class)
+                .cause().isInstanceOf(IllegalStateException.class).hasMessageContaining("ended in an error");
+    }
+
+    private static Crypto cryptoOf(CurrentCrypto current) throws Exception {
+        return getInBackground(current).get(10, TimeUnit.SECONDS).crypto();
+    }
+
+    private static FutureTask<Snapshot> getInBackground(CurrentCrypto current) {
+        return start(new FutureTask<>(current::get));
+    }
+
+    private FutureTask<Void> replaceInBackground(RawSecret keyset) {
+        return start(new FutureTask<>(() -> {
+            current.replaceWith(keyset);
+            return null;
+        }));
+    }
+
+    /** On a daemon thread, so that one that waits forever fails its test without holding the test run. */
+    private static <T> FutureTask<T> start(FutureTask<T> task) {
+        Thread thread = new Thread(task);
+        thread.setDaemon(true);
+        thread.start();
+        return task;
     }
 
     private Crypto read(RawSecret keyset) {

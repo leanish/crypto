@@ -68,8 +68,8 @@ The property holds the keyset or a reference to a stored one. The first operatio
 
 - every 5 minutes (`refreshInterval`), to get new keys, schedule changes and removals;
 - when a token names a key it doesn't have. Tokens can ask for this once every 30 seconds (`missRefreshInterval`) and once
-  each time the clock goes back, so that made-up ones can't flood the store. While another read is under way, these wait
-  for it, and then follow one another.
+  each time the clock goes back, which bounds what made-up ones cost. While another read is under way, these wait for it,
+  and then follow one another.
 
 If the service has a `minRefetchInterval`, these reads can get the last answer again instead of asking the store.
 

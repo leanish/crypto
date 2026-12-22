@@ -31,7 +31,7 @@ class ProviderFailuresTest {
 
     @BeforeEach
     void preferTheFailingProvider() {
-        Security.insertProviderAt(new FailingProvider(), 1);
+        prefer(FailingSeed.class);
     }
 
     @AfterEach
@@ -59,6 +59,18 @@ class ProviderFailuresTest {
         assertFailsWithoutDetails(Keyset::generateJson, "SecureRandom");
     }
 
+    @Test
+    void newKeysetsFailWithoutDetailsWhenADrawFails() {
+        prefer(FailingDraw.class);
+
+        assertFailsWithoutDetails(Keyset::generateJson, "SecureRandom");
+    }
+
+    private static void prefer(Class<? extends SecureRandomSpi> random) {
+        Security.removeProvider(FailingProvider.NAME);
+        Security.insertProviderAt(new FailingProvider(random), 1);
+    }
+
     private static void assertFailsWithoutDetails(ThrowingCallable operation, String subject) {
         assertThatIllegalStateException().isThrownBy(operation)
                 .withMessageContaining(subject).withMessageContaining("Exception")
@@ -74,11 +86,11 @@ class ProviderFailuresTest {
         private static final String NAME = "Failing";
         private static final long serialVersionUID = 1L;
 
-        FailingProvider() {
+        FailingProvider(Class<? extends SecureRandomSpi> random) {
             super(NAME, "1", "Fails at everything");
             put("Mac.HmacSHA256", FailingMac.class.getName());
             put("MessageDigest.SHA-256", FailingDigest.class.getName());
-            put("SecureRandom.Failing", FailingRandom.class.getName());
+            put("SecureRandom.Failing", random.getName());
         }
     }
 
@@ -125,7 +137,8 @@ class ProviderFailuresTest {
         protected void engineReset() { }
     }
 
-    public static final class FailingRandom extends SecureRandomSpi {
+    /** Fails before it can draw anything. */
+    public static final class FailingSeed extends SecureRandomSpi {
 
         private static final long serialVersionUID = 1L;
 
@@ -144,6 +157,24 @@ class ProviderFailuresTest {
         @Override
         protected byte[] engineGenerateSeed(int length) {
             return seed.clone();
+        }
+    }
+
+    public static final class FailingDraw extends SecureRandomSpi {
+
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected void engineSetSeed(byte[] seed) { }
+
+        @Override
+        protected void engineNextBytes(byte[] bytes) {
+            throw failure();
+        }
+
+        @Override
+        protected byte[] engineGenerateSeed(int length) {
+            return new byte[length];
         }
     }
 }
