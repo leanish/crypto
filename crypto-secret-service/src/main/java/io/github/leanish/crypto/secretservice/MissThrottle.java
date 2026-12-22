@@ -24,15 +24,19 @@ final class MissThrottle {
     }
 
     /**
-     * Whether the caller can read the keyset now. If so, nobody else can until the interval has passed, or the clock has
-     * gone back: waiting for it to catch up could take much longer than the interval.
+     * Whether the caller can read the keyset now. If so, nobody else can until the interval has passed or the clock has gone
+     * back: waiting for it to catch up could take much longer than the interval, and tokens can't move it.
      */
     synchronized boolean tryStart() {
         Instant now = clock.instant();
-        if (lastStart != null && !now.isBefore(lastStart) && now.isBefore(lastStart.plus(interval))) {
+        if (lastStart != null && isWithinTheInterval(Duration.between(lastStart, now))) {
             return false;
         }
         lastStart = now;
         return true;
+    }
+
+    private boolean isWithinTheInterval(Duration elapsed) {
+        return !elapsed.isNegative() && elapsed.compareTo(interval) < 0;
     }
 }

@@ -5,8 +5,8 @@
  */
 package io.github.leanish.crypto;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Stream;
 
 /** Derives the identifiers of one domain. */
 final class HmacIdGenerator implements IdGenerator {
@@ -21,10 +21,13 @@ final class HmacIdGenerator implements IdGenerator {
 
     @Override
     public String of(String... parts) {
-        if (parts.length == 0) {
+        List<String> given = List.of(parts);
+        if (given.isEmpty()) {
             throw new IllegalArgumentException("An identifier needs at least one part");
         }
-        List<String> elements = Stream.concat(Stream.of("crypto-id", domain), Stream.of(parts)).toList();
-        return Base64Url.encode(Hmac.sha256(key.bytes(), output -> Tuple.write(elements, output)));
+        List<byte[]> input = new ArrayList<>();
+        Tuple.write(List.of("crypto-id", domain), input::add);
+        Tuple.write(given, input::add);
+        return Base64Url.encode(Hmac.sha256(key.bytes(), input));
     }
 }

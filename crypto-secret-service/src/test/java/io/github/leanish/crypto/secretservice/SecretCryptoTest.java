@@ -23,7 +23,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
@@ -32,6 +34,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -69,11 +72,14 @@ class SecretCryptoTest {
     private final Encryptor encryptor = crypto.forPurpose("test");
 
     private final List<String> warnings = new ArrayList<>();
+    private volatile Runnable whenWarned = () -> { };
     private final Logger logger = Logger.getLogger(SecretCrypto.class.getName());
     private final Handler handler = new Handler() {
         @Override
         public void publish(LogRecord entry) {
             warnings.add(entry.getMessage());
+            assertThat(entry.getThrown()).isNull();
+            whenWarned.run();
         }
 
         @Override
@@ -110,13 +116,17 @@ class SecretCryptoTest {
 
     @Test
     void worksWithAnInlineKeyset() {
-        SecretCrypto inline = SecretCrypto.of(
-                SecretService.builder().propertySource(name -> keyset("a")).build(), "crypto.keyset");
+        SecretCrypto inline = SecretCrypto.of(SecretService.builder()
+                .propertySource(name -> keyset("a"))
+                .store(store)
+                .externalReferencePrefix("stored:")
+                .build(), "crypto.keyset");
         String unknown = encryptedUnder("b");
 
         assertThat(inline.forPurpose("test").encrypt("abc")).startsWith("v1.a.");
         assertThatThrownBy(() -> inline.forPurpose("test").decrypt(unknown)).isInstanceOf(UnknownKeyException.class)
                 .hasNoSuppressedExceptions();
+        assertThat(store.currentFetches("crypto.keyset") + store.currentFetches(keyset("a"))).isZero();
     }
 
     @Test
@@ -164,10 +174,14 @@ class SecretCryptoTest {
         assertThat(encryptor.decrypt(encryptedUnder("b"))).isEqualTo("abc");
     }
 
-    @Test
-    void readsTheKeysetOnceForUnknownKeysOfSeveralThreads() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void readsTheKeysetOnceForUnknownKeysOfSeveralThreads(boolean storeWorks) throws Exception {
         store.put(SECRET, keyset("a"));
         encryptor.encrypt("abc");
+        if (!storeWorks) {
+            store.remove(SECRET);
+        }
 
         inThreads(16, () -> {
             for (int i = 0; i < 60; i++) {
@@ -211,6 +225,31 @@ class SecretCryptoTest {
     void doesNotReadTheKeysetForMalformedTokens() {
         assertThatThrownBy(() -> encryptor.decrypt("nonsense")).isInstanceOf(MalformedTokenException.class);
         assertThatThrownBy(() -> encryptor.decryptBytes("nonsense")).isInstanceOf(MalformedTokenException.class);
+
+        assertThat(store.currentFetches(SECRET)).isZero();
+    }
+
+    @Test
+    void doesNotDoADueRefreshForMalformedTokens() {
+        store.put(SECRET, keyset("a"));
+        encryptor.encrypt("abc");
+        clock.advance(FIVE_MINUTES);
+
+        assertThatThrownBy(() -> encryptor.decrypt("nonsense")).isInstanceOf(MalformedTokenException.class);
+
+        assertThat(store.currentFetches(SECRET)).isEqualTo(1);
+    }
+
+    @Test
+    void refusesNullsWithoutReadingTheKeyset() {
+        IdGenerator ids = crypto.idsFor("user");
+
+        assertThatNullPointerException().isThrownBy(() -> encryptor.encrypt(null));
+        assertThatNullPointerException().isThrownBy(() -> encryptor.encryptBytes(null));
+        assertThatNullPointerException().isThrownBy(() -> encryptor.decrypt(null));
+        assertThatNullPointerException().isThrownBy(() -> encryptor.decryptBytes(null));
+        assertThatNullPointerException().isThrownBy(() -> ids.of("a", null));
+        assertThatNullPointerException().isThrownBy(() -> ids.of((String[]) null));
 
         assertThat(store.currentFetches(SECRET)).isZero();
     }
@@ -279,6 +318,50 @@ class SecretCryptoTest {
         assertThatThrownBy(() -> encryptor.decrypt(encryptedUnder("c"))).isInstanceOf(UnknownKeyException.class)
                 .hasNoSuppressedExceptions();
         assertThat(warnings).hasSize(1);
+    }
+
+    @Test
+    void triesAgainWithAKeysetThatArrivedAfterItsOwnRefresh() {
+        store.put(SECRET, keyset("a"));
+        encryptor.encrypt("abc");
+        store.rotate(SECRET, INVALID);
+        beforeTryingAgain(() -> publish(keyset("a", "b")));
+
+        assertThat(encryptor.decrypt(encryptedUnder("b"))).isEqualTo("abc");
+    }
+
+    @Test
+    void doesNotReportARejectedKeysetThatWasReplaced() {
+        store.put(SECRET, keyset("a"));
+        encryptor.encrypt("abc");
+        store.rotate(SECRET, INVALID);
+        beforeTryingAgain(() -> publish(keyset("a", "c")));
+
+        assertThatThrownBy(() -> encryptor.decrypt(encryptedUnder("b"))).isInstanceOf(UnknownKeyException.class)
+                .hasNoSuppressedExceptions();
+    }
+
+    @Test
+    void reportsAKeysetRejectedAfterItsOwnRefresh() {
+        store.put(SECRET, keyset("a"));
+        encryptor.encrypt("abc");
+        store.rotate(SECRET, keyset("a", "c"));
+        beforeTryingAgain(() -> publish(INVALID));
+
+        assertThatThrownBy(() -> encryptor.decrypt(encryptedUnder("b"))).isInstanceOf(UnknownKeyException.class)
+                .satisfies(e -> assertThat(e.getSuppressed()).singleElement()
+                        .isInstanceOf(KeyConfigurationException.class));
+        assertThat(encryptor.encrypt("abc")).startsWith("v1.c.");
+    }
+
+    @Test
+    void reportsARejectedKeysetWithANewExceptionEachTime() {
+        store.put(SECRET, INVALID);
+        Throwable first = catchThrowable(() -> encryptor.encrypt("abc"));
+        first.addSuppressed(new IllegalStateException("something else of the first caller"));
+
+        assertThatThrownBy(() -> encryptor.encrypt("abc")).isInstanceOf(KeyConfigurationException.class)
+                .hasMessage(first.getMessage()).hasNoSuppressedExceptions();
     }
 
     @Test
@@ -357,6 +440,56 @@ class SecretCryptoTest {
         }
     }
 
+    /** The first keyset is invalid because the warning is where a test can hold its reading. */
+    @Test
+    @Timeout(30)
+    void waitsForTheFirstKeyset() throws Exception {
+        store.put(SECRET, INVALID);
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch goOn = new CountDownLatch(1);
+        whenWarned = () -> {
+            reading.countDown();
+            await(goOn);
+        };
+        FutureTask<String> first = new FutureTask<>(() -> encryptor.encrypt("abc"));
+        FutureTask<String> second = new FutureTask<>(() -> encryptor.encrypt("abc"));
+        new Thread(first).start();
+        await(reading);
+
+        Thread waiting = new Thread(second);
+        waiting.start();
+        while (waiting.getState() != Thread.State.WAITING) {
+            Thread.onSpinWait();
+        }
+        goOn.countDown();
+
+        assertThatThrownBy(first::get).hasCauseInstanceOf(KeyConfigurationException.class);
+        assertThatThrownBy(second::get).hasCauseInstanceOf(KeyConfigurationException.class);
+        assertThat(store.currentFetches(SECRET)).isEqualTo(1);
+    }
+
+    @Test
+    @Timeout(30)
+    void doesNotWaitForALaterKeyset() throws Exception {
+        store.put(SECRET, keyset("a"));
+        encryptor.encrypt("abc");
+        store.rotate(SECRET, INVALID);
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch goOn = new CountDownLatch(1);
+        whenWarned = () -> {
+            reading.countDown();
+            await(goOn);
+        };
+        FutureTask<Void> refresh = new FutureTask<>(() -> secrets.updateLatest(SECRET), null);
+        new Thread(refresh).start();
+        await(reading);
+
+        assertThat(encryptor.encrypt("abc")).startsWith("v1.a.");
+
+        goOn.countDown();
+        refresh.get();
+    }
+
     @Test
     void worksWhileTheKeysetChanges() throws Exception {
         store.put(SECRET, keyset("a", "b@" + T1));
@@ -409,6 +542,25 @@ class SecretCryptoTest {
 
     private SecretCrypto newAdapter() {
         return SecretCrypto.of(secrets, "crypto.keyset", new Options(FIVE_MINUTES, THIRTY_SECONDS, clock));
+    }
+
+    private void publish(String document) {
+        store.rotate(SECRET, document);
+        secrets.updateLatest(SECRET);
+    }
+
+    /**
+     * Does this once, after the read that a token with an unknown key causes, which has to be the store's second one, and
+     * before the operation is tried again.
+     */
+    private void beforeTryingAgain(Runnable action) {
+        AtomicInteger readings = new AtomicInteger();
+        // The clock is read when the store answers, and then to know whether the second try has to refresh.
+        clock.beforeReading(() -> {
+            if (store.currentFetches(SECRET) == 2 && readings.incrementAndGet() == 2) {
+                action.run();
+            }
+        });
     }
 
     private void assertUnknownKey(String id) {

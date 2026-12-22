@@ -10,6 +10,7 @@ import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 import io.github.leanish.crypto.Crypto;
 import io.github.leanish.crypto.KeyConfigurationException;
@@ -38,31 +39,42 @@ final class CurrentCrypto {
     void replaceWith(RawSecret keyset) {
         try {
             state = new State(Optional.of(Crypto.of(Keyset.fromJson(keyset.value()), clock)), Optional.empty());
-        } catch (KeyConfigurationException | IllegalStateException e) {
-            state = new State(state.crypto(), Optional.of(e));
-            LOGGER.log(Level.WARNING, "Not using the new value of " + keysetProperty + ". " + e.getMessage());
+        } catch (KeyConfigurationException e) {
+            reject(e, e::again);
+        } catch (IllegalStateException e) {
+            reject(e, () -> new IllegalStateException(e.getMessage()));
         } finally {
             firstOutcome.complete(null);
         }
     }
 
+    private void reject(RuntimeException reason, Supplier<RuntimeException> again) {
+        state = new State(state.crypto(), Optional.of(again));
+        LOGGER.log(Level.WARNING, "Not using the new value of " + keysetProperty + ". " + reason.getMessage());
+    }
+
     /**
-     * The one to use now. The first time, it waits for the keyset being read.
+     * What to use now. The first time, it waits for the keyset being read.
      *
      * @throws KeyConfigurationException when there hasn't been a valid keyset
      * @throws IllegalStateException when the Java runtime's cryptography doesn't work
      */
-    Crypto get() {
+    Snapshot get() {
         firstOutcome.join();
         State now = state;
-        return now.crypto().orElseThrow(() -> now.rejection().orElseGet(
-                () -> new IllegalStateException("Reading the keyset ended in an error")));
+        Optional<RuntimeException> rejection = now.rejection().map(Supplier::get);
+        return new Snapshot(
+                now.crypto().orElseThrow(() -> rejection.orElseGet(
+                        () -> new IllegalStateException("Reading the keyset ended in an error"))),
+                rejection);
     }
 
-    /** Why the last keyset wasn't used, if it wasn't. */
-    Optional<RuntimeException> lastRejection() {
-        return state.rejection();
-    }
+    /**
+     * What an operation uses, read at once.
+     *
+     * @param rejection why this is an older keyset than the last one read, if it is. Each snapshot has its own exception.
+     */
+    record Snapshot(Crypto crypto, Optional<RuntimeException> rejection) { }
 
-    private record State(Optional<Crypto> crypto, Optional<RuntimeException> rejection) { }
+    private record State(Optional<Crypto> crypto, Optional<Supplier<RuntimeException>> rejection) { }
 }

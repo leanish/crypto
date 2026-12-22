@@ -35,12 +35,12 @@ public final class Crypto {
      * @throws IllegalStateException when the Java runtime's cryptography doesn't work
      */
     public static Crypto of(Keyset keyset, Clock clock) {
+        Objects.requireNonNull(keyset, "keyset");
+        Objects.requireNonNull(clock, "clock");
         return of(keyset, clock, JcaCipherEngine.create());
     }
 
     static Crypto of(Keyset keyset, Clock clock, CipherEngine engine) {
-        Objects.requireNonNull(keyset, "keyset");
-        Objects.requireNonNull(clock, "clock");
         SelfTest.run(engine);
         return new Crypto(new TokenCipher(keyset, clock, engine), keyset.idKey());
     }

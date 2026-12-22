@@ -68,4 +68,8 @@ console.log(JSON.stringify({
     length,
     digest: createHash('sha256').update(bytes(7, length)).digest('hex'),
   })),
+  textDigests: ['', 'abc', 'käse 渡 🔑'].map((value) => ({
+    text: value,
+    digest: createHash('sha256').update(text(value)).digest('base64url'),
+  })),
 }, null, 2));

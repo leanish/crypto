@@ -6,8 +6,10 @@
 package io.github.leanish.crypto;
 
 /**
- * Derives identifiers from data with a secret key, so that whoever has an identifier can't find the data by trying likely
- * values. Safe for concurrent use.
+ * Derives identifiers from data with a secret key, so that whoever has an identifier but not the key can't find the data by
+ * trying likely values. Safe for concurrent use.
+ *
+ * <p>Identifiers show which values are equal, and whoever can get them for values of their choice can compare.
  */
 public interface IdGenerator {
 

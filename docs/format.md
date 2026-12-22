@@ -6,6 +6,7 @@
 token = "v1" "." keyId "." base64url( nonce ‖ ciphertext ‖ tag )
 ```
 
+- `keyId` is 1 to 16 characters from `a-z` and `0-9`.
 - AES-256-GCM, with a random nonce of 12 bytes and a tag of 16.
 - The associated data is `T("crypto-token", "v1", keyId, purpose, contentType)`, where `contentType` is `text` or `bytes`.
 - Text is encrypted as UTF-8.
@@ -17,8 +18,9 @@ token = "v1" "." keyId "." base64url( nonce ‖ ciphertext ‖ tag )
 `T` joins texts so that different lists never give the same bytes: for each one, the length of its UTF-8 as 4 bytes, the most
 significant first, and then the UTF-8.
 
-The key id is visible on purpose. It tells which key to use and which tokens are still under an old one, and shows only which
-tokens share a key.
+The key id is visible on purpose. It tells which key to use and which tokens are still under an old one. Until the token is
+authenticated it is only what the token claims. Whoever sees tokens can tell which ones name the same key, and how many
+bytes each plaintext has.
 
 ## Identifiers
 
@@ -26,7 +28,8 @@ tokens share a key.
 id = base64url( HMAC-SHA-256( key, T("crypto-id", domain, part₁, …, partₙ) ) )
 ```
 
-`Digests.sha256(text)` is the Base64URL of the SHA-256 of the UTF-8.
+The Base64URL is the one of tokens, without padding, so an identifier has 43 characters. `Digests.sha256(text)` is the
+Base64URL of the SHA-256 of the UTF-8.
 
 ## Known answers
 

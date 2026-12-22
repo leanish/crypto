@@ -18,6 +18,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.github.leanish.crypto.KnownAnswers.DigestAnswer;
 import io.github.leanish.crypto.KnownAnswers.IdAnswer;
+import io.github.leanish.crypto.KnownAnswers.TextDigestAnswer;
 import io.github.leanish.crypto.KnownAnswers.TokenAnswer;
 
 class KnownAnswersTest {
@@ -60,6 +61,12 @@ class KnownAnswersTest {
         assertThat(HEX.formatHex(Digests.sha256(message))).isEqualTo(answer.digest());
     }
 
+    @ParameterizedTest
+    @MethodSource("textDigests")
+    void digestsOfTextsAreAsPublished(TextDigestAnswer answer) {
+        assertThat(Digests.sha256(answer.text())).isEqualTo(answer.digest());
+    }
+
     static List<TokenAnswer> tokens() {
         return KnownAnswers.load().tokens();
     }
@@ -70,6 +77,10 @@ class KnownAnswersTest {
 
     static List<DigestAnswer> digests() {
         return KnownAnswers.load().digests();
+    }
+
+    static List<TextDigestAnswer> textDigests() {
+        return KnownAnswers.load().textDigests();
     }
 
     private static Crypto cryptoWithFixedNonce(TokenAnswer answer) {

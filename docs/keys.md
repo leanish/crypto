@@ -17,7 +17,7 @@
 - `ids` is optional and has exactly one key.
 - A key id is 1 to 16 characters from `a-z` and `0-9`. It is public, so it must not say anything about the key. An id
   belongs to one key forever: never give it to another, not even after removing the first.
-- The material is 32 random bytes in Base64URL without padding. Every key has its own.
+- The material is 32 random bytes in Base64URL without padding. Every key has its own, made independently of the others.
 - `primaryFrom` is in UTC, always ends in `Z`, and no two keys share one.
 
 Anything else in the document is refused, repeated or unknown fields included. `Keyset.generateJson()` writes a keyset with
@@ -29,18 +29,20 @@ The document is a secret: whoever reads it can decrypt everything.
 
 1. Add a new key to the existing document, with a `primaryFrom` in the future. To get one, take the encryption key of
    `Keyset.generateJson()`, and check that its id was never used before. Leave `ids` as it is.
-2. At that instant each process starts to encrypt with it, by its own clock.
+2. From that instant, by its own clock, each process that has read the new document encrypts with it.
 3. If the old key has to go, decrypt and encrypt again what is still under it. Its tokens start with `v1.<key id>.`, so a
    query finds them.
-4. Repeat the query after a while, to catch late writes, and remove the key.
+4. Repeat the query after a while, to catch late writes, and remove the key. That makes it less likely to miss one, but
+   doesn't prove that no process still writes with it.
 
 Leave plenty of time before `primaryFrom`: more than `refreshInterval`, secret-service's `minRefetchInterval`, the store's
 latency and the clocks' differences together. A day is a good default. Check it where the document is published, because the
 library can't know when that was. A process that couldn't read the new document keeps encrypting with the old key, which
-works while that key is there, and fails to read tokens of the new key until the store answers.
+works while that key is there, and fails to read tokens of the new key until it gets the document: the store has to return
+it, and `missRefreshInterval` and `minRefetchInterval` have to allow asking for it.
 
-Removing a key isn't part of rotating. Once it's removed, every token under it fails with `UnknownKeyException`, in backups
-too, until the key is back. Keep it for as long as any copy of its data has to be readable.
+Removing a key isn't part of rotating. Once a process uses a document without it, every token under it fails there with
+`UnknownKeyException`, in backups too, until the key is back. Keep it for as long as any copy of its data has to be readable.
 
 ## Going back
 
@@ -52,11 +54,12 @@ A postponed key takes over again when its new instant arrives. Remove a compromi
 
 ## Limits
 
-- **Replace the encryption key at least once a year, and well before it has encrypted 2³² values**, for example at half of
-  that. The count is per key, across every process that uses it, and the library can't keep it. More than 68 encryptions
-  per second, all the time, reach half in less than a year. Beyond the limit the risk that a random nonce repeats is no
-  longer negligible, and a repeated nonce breaks the encryption
+- **A key must never encrypt more than 2³² values.** That is per key material: every process and application that uses it
+  counts, under any key id, and the library can't keep the count. Beyond the limit the risk that a random nonce repeats is
+  no longer negligible, and a repeated nonce breaks the encryption
   ([NIST SP 800-38D](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf), section 8.3).
+- **Replace it at least once a year, and well before the limit**, for example at half of it. More than 68 encryptions per
+  second, all the time, reach half in less than a year.
 - An old key that takes over again continues its count. If a key is over the limit and stays for decryption, make sure that
   nothing brings it back, a clock that goes back included.
 

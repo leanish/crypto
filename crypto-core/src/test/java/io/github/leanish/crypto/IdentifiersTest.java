@@ -84,9 +84,7 @@ class IdentifiersTest {
     }
 
     @Test
-    void digestTextAsUtf8() {
-        assertThat(Digests.sha256("käse 渡 🔑"))
-                .isEqualTo(Base64Url.encode(Digests.sha256("käse 渡 🔑".getBytes(StandardCharsets.UTF_8))));
+    void digestsNeedValidInput() {
         assertThatIllegalArgumentException().isThrownBy(() -> Digests.sha256("\uD800"));
         assertThatNullPointerException().isThrownBy(() -> Digests.sha256((String) null));
         assertThatNullPointerException().isThrownBy(() -> Digests.sha256((byte[]) null));

@@ -21,6 +21,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          path: crypto
+
+      # It has no release yet: see settings.gradle.kts.
+      - name: Checkout secret-service
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: leanish/secret-service
+          ref: SECRET_SERVICE_SHA
+          persist-credentials: false
+          path: secret-service
 
       - name: Set up JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -32,6 +42,7 @@ jobs:
         uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           dependency-graph: generate-and-upload
+          build-root-directory: crypto
 
   submit:
     name: Submit dependency graph

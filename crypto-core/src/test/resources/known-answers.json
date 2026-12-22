@@ -639,5 +639,19 @@
       "length": 100000,
       "digest": "5613da19059f5977dd2a959f6706cf73795962355e51e8c1641abec4a2949cb6"
     }
+  ],
+  "textDigests": [
+    {
+      "text": "",
+      "digest": "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"
+    },
+    {
+      "text": "abc",
+      "digest": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0"
+    },
+    {
+      "text": "käse 渡 🔑",
+      "digest": "QllWrqghxT4HyiU-wbNvGxJFoufu4pzBehsfdfeEr3E"
+    }
   ]
 }

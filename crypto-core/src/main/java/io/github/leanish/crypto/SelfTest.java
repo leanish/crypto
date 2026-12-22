@@ -8,8 +8,9 @@ package io.github.leanish.crypto;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
 
-/** Checks that the runtime's cryptography gives known answers, with keys that are never used for anything else. */
+/** Checks the runtime's cryptography, mostly against known answers, with keys that are never used for anything else. */
 final class SelfTest {
 
     private static final byte[] KEY =
@@ -27,20 +28,21 @@ final class SelfTest {
 
     /** Fails with {@link IllegalStateException} when anything is wrong. */
     static void run(CipherEngine engine) {
-        boolean passed;
+        if (!passes(engine)
+                || !Arrays.equals(Hmac.sha256(KEY, List.of(MESSAGE)), HMAC)
+                || !Arrays.equals(Digests.sha256(MESSAGE), DIGEST)) {
+            throw new IllegalStateException("The cryptography self-test gave a wrong answer");
+        }
+    }
+
+    private static boolean passes(CipherEngine engine) {
         try {
             KeyCipher cipher = engine.forKey(KEY.clone());
-            passed = Arrays.equals(cipher.open(SEALED.clone(), ASSOCIATED_DATA.clone()), MESSAGE)
-                    && Arrays.equals(
-                            cipher.open(cipher.seal(MESSAGE.clone(), ASSOCIATED_DATA.clone()), ASSOCIATED_DATA.clone()),
-                            MESSAGE)
-                    && Arrays.equals(Hmac.sha256(KEY, output -> output.accept(MESSAGE)), HMAC)
-                    && Arrays.equals(Digests.sha256(MESSAGE), DIGEST);
+            byte[] sealed = cipher.seal(MESSAGE.clone(), ASSOCIATED_DATA.clone());
+            return Arrays.equals(cipher.open(SEALED.clone(), ASSOCIATED_DATA.clone()), MESSAGE)
+                    && Arrays.equals(cipher.open(sealed, ASSOCIATED_DATA.clone()), MESSAGE);
         } catch (Exception e) {
             throw new IllegalStateException("The cryptography self-test failed: " + e.getClass().getName());
-        }
-        if (!passed) {
-            throw new IllegalStateException("The cryptography self-test gave a wrong answer");
         }
     }
 }

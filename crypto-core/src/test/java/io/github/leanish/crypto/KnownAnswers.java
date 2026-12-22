@@ -13,7 +13,8 @@ import java.util.Objects;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What {@code scripts/known-answers.mjs} computed with another implementation. */
-record KnownAnswers(List<TokenAnswer> tokens, List<IdAnswer> ids, List<DigestAnswer> digests) {
+record KnownAnswers(
+        List<TokenAnswer> tokens, List<IdAnswer> ids, List<DigestAnswer> digests, List<TextDigestAnswer> textDigests) {
 
     static KnownAnswers load() {
         try (InputStream json = Objects.requireNonNull(
@@ -37,4 +38,6 @@ record KnownAnswers(List<TokenAnswer> tokens, List<IdAnswer> ids, List<DigestAns
     record IdAnswer(String key, String domain, List<String> parts, String input, String id) { }
 
     record DigestAnswer(int length, String digest) { }
+
+    record TextDigestAnswer(String text, String digest) { }
 }

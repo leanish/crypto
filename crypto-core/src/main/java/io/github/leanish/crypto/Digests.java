@@ -31,8 +31,9 @@ public final class Digests {
         Objects.requireNonNull(bytes, "bytes");
         try {
             return MessageDigest.getInstance("SHA-256").digest(bytes);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("This Java runtime has no SHA-256");
+        } catch (NoSuchAlgorithmException | RuntimeException e) {
+            // Names the class only: there is no telling what a provider's exception quotes.
+            throw new IllegalStateException("This Java runtime can't use SHA-256: " + e.getClass().getName());
         }
     }
 }

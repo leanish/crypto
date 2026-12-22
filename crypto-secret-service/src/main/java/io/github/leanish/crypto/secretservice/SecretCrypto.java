@@ -15,6 +15,7 @@ import io.github.leanish.crypto.Encryptor;
 import io.github.leanish.crypto.IdGenerator;
 import io.github.leanish.crypto.KeyConfigurationException;
 import io.github.leanish.crypto.UnknownKeyException;
+import io.github.leanish.crypto.secretservice.CurrentCrypto.Snapshot;
 import io.github.leanish.secretservice.RawSecret;
 import io.github.leanish.secretservice.SecretExecutor;
 import io.github.leanish.secretservice.SecretService;
@@ -82,12 +83,37 @@ public final class SecretCrypto {
      */
     public IdGenerator idsFor(String domain) {
         Crypto.requireValidName(domain);
-        return parts -> withCurrent(crypto -> crypto.idsFor(domain).of(parts));
+        return parts -> {
+            requireNoNulls(parts);
+            return withCurrent(crypto -> crypto.idsFor(domain).of(parts));
+        };
+    }
+
+    private static void requireNoNulls(String... parts) {
+        for (String part : parts) {
+            Objects.requireNonNull(part, "part");
+        }
     }
 
     /** Runs the operation inside the executor, which reads the keyset when it has to, with one keyset from start to end. */
     private <R> R withCurrent(Function<Crypto, R> operation) {
-        return executor.<R, RuntimeException>run(keyset -> operation.apply(current.get()));
+        return executor.<R, RuntimeException>run(keyset -> operation.apply(current.get().crypto()));
+    }
+
+    /**
+     * Does the same after reading the keyset again. If the one in use still doesn't have the key and isn't the last one
+     * read, the exception says why.
+     */
+    private <R> R withRefreshed(Function<Crypto, R> operation) {
+        return executor.<R, RuntimeException>run(keyset -> {
+            Snapshot now = current.get();
+            try {
+                return operation.apply(now.crypto());
+            } catch (UnknownKeyException e) {
+                now.rejection().ifPresent(e::addSuppressed);
+                throw e;
+            }
+        });
     }
 
     /** Decrypts, and when the keyset doesn't have the token's key, reads the keyset again and tries once more. */
@@ -101,12 +127,7 @@ public final class SecretCrypto {
             }
             refreshAfter(e);
         }
-        try {
-            return withCurrent(operation);
-        } catch (UnknownKeyException e) {
-            current.lastRejection().ifPresent(e::addSuppressed);
-            throw e;
-        }
+        return withRefreshed(operation);
     }
 
     private void refreshAfter(UnknownKeyException miss) {
@@ -123,7 +144,7 @@ public final class SecretCrypto {
      *
      * @param refreshInterval how long after reading the keyset an operation reads it again
      * @param missRefreshInterval how long after a read caused by a token with an unknown key another token can cause one,
-     *     which bounds what made-up tokens cost
+     *     which bounds what made-up tokens cost. If the clock goes back, one can at once
      * @param clock measures {@code missRefreshInterval} and decides which key encrypts; {@code refreshInterval} goes by
      *     secret-service's clock
      */
@@ -158,6 +179,7 @@ public final class SecretCrypto {
 
         @Override
         public String encrypt(String plaintext) {
+            Objects.requireNonNull(plaintext, "plaintext");
             return withCurrent(crypto -> crypto.forPurpose(purpose).encrypt(plaintext));
         }
 
@@ -168,6 +190,7 @@ public final class SecretCrypto {
 
         @Override
         public String encryptBytes(byte[] plaintext) {
+            Objects.requireNonNull(plaintext, "plaintext");
             return withCurrent(crypto -> crypto.forPurpose(purpose).encryptBytes(plaintext));
         }
 

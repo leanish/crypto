@@ -6,7 +6,7 @@
 package io.github.leanish.crypto;
 
 import java.security.GeneralSecurityException;
-import java.util.function.Consumer;
+import java.util.List;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -18,16 +18,16 @@ final class Hmac {
 
     private Hmac() { }
 
-    /** The code of everything the writer writes. */
-    static byte[] sha256(byte[] key, Consumer<Consumer<byte[]>> writer) {
-        Mac mac;
+    /** The code of these pieces, one after the other. */
+    static byte[] sha256(byte[] key, List<byte[]> pieces) {
         try {
-            mac = Mac.getInstance(ALGORITHM);
+            Mac mac = Mac.getInstance(ALGORITHM);
             mac.init(new SecretKeySpec(key, ALGORITHM));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("This Java runtime can't use " + ALGORITHM);
+            pieces.forEach(mac::update);
+            return mac.doFinal();
+        } catch (GeneralSecurityException | RuntimeException e) {
+            // Names the class only: there is no telling what a provider's exception quotes.
+            throw new IllegalStateException("This Java runtime can't use " + ALGORITHM + ": " + e.getClass().getName());
         }
-        writer.accept(mac::update);
-        return mac.doFinal();
     }
 }

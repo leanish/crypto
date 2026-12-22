@@ -5,7 +5,8 @@ data without revealing it.
 
 - One call to encrypt and one to decrypt. Callers never handle nonces, algorithms or keys.
 - Each ciphertext names its key and is bound to its purpose: a token made for one kind of data doesn't decrypt as another.
-- A new key is published ahead of time and takes over at a set instant, so every process has it before anyone uses it.
+- A new key is published ahead of time and takes over at a set instant, which gives every process time to get it before
+  any of them encrypts with it.
 - Each error is one condition with one response.
 
 It is for text and small values (up to 16 MiB each), not for files or streams, passwords, signatures or key exchange.
@@ -37,8 +38,10 @@ stops decrypting.
 
 Tokens have limits that callers have to know:
 
-- A token isn't tied to a record: moved to another record with the same purpose, it decrypts there.
-- It has no expiry, and an old one can be replayed. Put a timestamp in the plaintext if that matters.
+- A token isn't tied to a record: moved to another one with the same purpose and kind of content (text or bytes), it
+  decrypts there.
+- It has no expiry, and an old one can be replayed. If that matters, put a timestamp in the plaintext and refuse the old
+  ones after decrypting them.
 - Never use a token as plaintext because it failed to decrypt.
 
 ### Errors
@@ -64,11 +67,14 @@ Encryptor tokens = crypto.forPurpose("oauth-access-token");
 The property holds the keyset or a reference to a stored one. The first operation reads it, and operations read it again:
 
 - every 5 minutes (`refreshInterval`), to get new keys, schedule changes and removals;
-- when a token names a key it doesn't have, at most once every 30 seconds (`missRefreshInterval`), so that made-up tokens
-  can't flood the store.
+- when a token names a key it doesn't have, at most once every 30 seconds (`missRefreshInterval`) and once each time the
+  clock goes back, so that made-up tokens can't flood the store.
 
-A new document that isn't a valid keyset is logged, without its content, and the last valid one stays in use. So removing a
-compromised key takes effect only with a valid document.
+If the service has a `minRefetchInterval`, these reads can get the last answer again instead of asking the store.
+
+A new document that isn't a valid keyset is logged, without its content, and the last valid one stays in use. So a process
+stops using a removed key once it has read a valid document without it. Operations that had already started may still
+finish with the earlier one.
 
 ### Identifiers and digests
 

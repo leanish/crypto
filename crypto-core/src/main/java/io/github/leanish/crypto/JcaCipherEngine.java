@@ -27,12 +27,20 @@ final class JcaCipherEngine implements CipherEngine {
     }
 
     static JcaCipherEngine create() {
-        SecureRandom random = new SecureRandom();
+        SecureRandom random = newRandom();
         return new JcaCipherEngine(() -> {
             byte[] nonce = new byte[Token.NONCE_BYTES];
             random.nextBytes(nonce);
             return nonce;
         }, () -> Cipher.getInstance("AES/GCM/NoPadding"));
+    }
+
+    private static SecureRandom newRandom() {
+        try {
+            return new SecureRandom();
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("This Java runtime can't make random numbers: " + e.getClass().getName());
+        }
     }
 
     @Override
