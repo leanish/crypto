@@ -18,7 +18,9 @@
 - A key id is 1 to 16 characters from `a-z` and `0-9`. It is public, so it must not say anything about the key. An id
   belongs to one key forever: never give it to another, not even after removing the first.
 - The material is 32 random bytes in Base64URL without padding. Every key has its own, made independently of the others.
-- `primaryFrom` is in UTC, always ends in `Z`, and no two keys share one.
+- `primaryFrom` is a valid date and time in UTC, written like `2026-12-01T00:00:00Z`: a four-digit year, the seconds
+  (`00` to `59`) and the final `Z` are required, and up to nine digits of a second are allowed. No two keys share an
+  instant, however it is written.
 
 Anything else in the document is refused, repeated or unknown fields included. `Keyset.generateJson()` writes a keyset with
 one key in each section.
@@ -32,8 +34,10 @@ The document is a secret: whoever reads it can decrypt everything.
 2. From that instant, by its own clock, each process that has read the new document encrypts with it.
 3. If the old key has to go, decrypt and encrypt again what is still under it. Its tokens start with `v1.<key id>.`, so a
    query finds them.
-4. Repeat the query after a while, to catch late writes, and remove the key. That makes it less likely to miss one, but
-   doesn't prove that no process still writes with it.
+4. Before removing the old key, make sure that every process that writes has stopped using it and that its writes under
+   way have finished. The query can't tell you that: a process that couldn't read the new document still writes with the
+   old key. Then repeat the query, and remove the key only when nothing that has to be readable needs it, backups
+   included.
 
 Leave plenty of time before `primaryFrom`: more than `refreshInterval`, secret-service's `minRefetchInterval`, the store's
 latency and the clocks' differences together. A day is a good default. Check it where the document is published, because the
