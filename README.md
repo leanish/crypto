@@ -44,7 +44,7 @@ data. The application loads the same one each time it starts:
 Crypto crypto = Crypto.of(Keyset.fromJson(keysetJson));
 
 Encryptor emails = crypto.forPurpose("user-email");
-String token = emails.encrypt("alice@example.org");   
+String token = emails.encrypt("alice@example.org");
 String email = emails.decrypt(token);
 
 IdGenerator emailIds = crypto.idsFor("user-email");
@@ -118,8 +118,8 @@ Encryptor emails = crypto.forPurpose("user-email");
 ```
 
 The property holds the keyset or a reference to a stored one, and is read once, here. A keyset in the property itself
-never changes for this `SecretCrypto`. A stored one is read by the first operation, always in its current version, and
-again:
+never changes for this `SecretCrypto`. A stored one is read by the first operation, or before it by a refresh by name,
+always in its current version, and again:
 
 - on the next operation once 5 minutes have passed (`refreshInterval`), to get new keys, schedule changes and removals;
 - when a well-formed token names a key it doesn't have. Tokens can cause this extra read once every 30 seconds
@@ -140,7 +140,7 @@ document without it. Operations that had already started may still finish with t
 | --- | --- | --- |
 | `KeyConfigurationException` | The keyset is invalid, or has no key for this operation now | Fix the keyset |
 | `MalformedTokenException` | The input isn't a token, or its plaintext isn't valid text | Reject it |
-| `UnknownKeyException` | The keyset doesn't have the token's key: the keyset is out of date, the key was removed, or the token is made up | Load the current keyset, if this one may be out of date (`SecretCrypto` does); otherwise reject it |
+| `UnknownKeyException` | The keyset doesn't have the token's key: the keyset is out of date, the key was removed, or the token is made up | Load the current keyset, if this one may be out of date; otherwise reject it |
 | `DecryptionException` | The token was altered, or made with another key, purpose or content type | Reject it |
 
 They extend `CryptoException`, which is unchecked, and never carry keys, plaintexts or tokens. An invalid purpose or
