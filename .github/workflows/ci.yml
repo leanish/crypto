@@ -1,0 +1,63 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-26.04
+    defaults:
+      run:
+        working-directory: crypto
+
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: crypto
+
+      # It has no release yet: see settings.gradle.kts.
+      - name: Checkout secret-service
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: leanish/secret-service
+          ref: ea0cb88451c6781614a7f697a648458903bf1a99
+          persist-credentials: false
+          path: secret-service
+
+      - name: Set up the JDKs
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          # The last one runs Gradle.
+          java-version: |
+            17
+            21
+            25
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Build
+        run: ./gradlew build
+
+      - name: Test on the oldest supported Java (21 for crypto-secret-service)
+        run: ./gradlew test -Pcrypto.testRuntimeJdkVersion=17
+
+      - name: Upload build artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-artifacts
+          path: |
+            crypto/*/build/test-results/**
+            crypto/*/build/reports/**
