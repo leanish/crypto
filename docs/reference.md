@@ -72,7 +72,7 @@ The column has to compare upper and lower case as different.
   `alice@example.org` have different identifiers.
 - With several parts, their order and boundaries count: `of("12", "3")` and `of("1", "23")` differ.
 
-Without the key, nobody can find the value by trying likely ones, so identifiers suit what can be guessed, such as
+An identifier alone doesn't let anyone find the value by trying likely ones, so identifiers suit what can be guessed, such as
 emails, user ids or phone numbers. They still show which values are equal, and whoever can ask the application for
 identifiers can try values, so limit who can.
 
