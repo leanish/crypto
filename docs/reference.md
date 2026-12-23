@@ -43,7 +43,8 @@ String id = emailIds.of("alice@example.org");         // always the same 43 char
 
 ## Encrypting
 
-Store the whole token, unchanged. `encrypt` and `decrypt` are for text, `encryptBytes` and `decryptBytes` for bytes, and
+Store the whole token, unchanged. Encrypting the same value again gives a different token, so look values up by
+[identifier](#looking-up-by-identifier) instead. `encrypt` and `decrypt` are for text, `encryptBytes` and `decryptBytes` for bytes, and
 neither pair reads what the other wrote.
 
 A **purpose** names one kind of data, and a token made for one doesn't decrypt as another. It is a constant in the code,
@@ -62,7 +63,7 @@ Tokens have limits that callers have to know:
 
 ## Looking up by identifier
 
-Store the identifier next to the token. To find a value, compute its identifier again and search for that exact text.
+With the same key and domain, the same value always gives the same identifier. Store it next to the token. To find a value, compute its identifier again and search for that exact text.
 The column has to compare upper and lower case as different.
 
 - A **domain**, what `idsFor` takes, names one kind of data, and the same value has different identifiers in different
@@ -73,7 +74,7 @@ The column has to compare upper and lower case as different.
 
 Without the key, nobody can find the value by trying likely ones, so identifiers suit what can be guessed, such as
 emails, user ids or phone numbers. They still show which values are equal, and whoever can ask the application for
-identifiers can try values.
+identifiers can try values, so limit who can.
 
 `Digests.sha256` has no key, so never use it for what can be guessed. It is for random values of 128 bits or more, such
 as session tokens, and for comparing with a digest from a trusted source.
