@@ -28,7 +28,7 @@ token = "v1" "." keyId "." base64url( nonce ‖ ciphertext ‖ tag )
 id = base64url( HMAC-SHA-256( key, T("crypto-id", domain, part₁, …, partₙ) ) )
 ```
 
-With the same Base64URL as tokens, an identifier has 43 characters. `Digests.sha256(text)` is the Base64URL of the SHA-256 of the UTF-8.
+The key is the 32 bytes of `ids`, and there is at least one part, which may be empty. With the same Base64URL as tokens, an identifier has 43 characters. `Digests.sha256(text)` is the Base64URL of the SHA-256 of the UTF-8.
 
 ## Known answers
 

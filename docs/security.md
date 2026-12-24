@@ -11,10 +11,10 @@ What the library protects, what it leaves to you, and what quantum computers cha
 
 ## What it leaves to you
 
-- **Distributing the keys.** The library performs no key exchange: whoever can read the keyset, where it is stored or on its way, can decrypt everything.
+- **Distributing the keys.** The library performs no key exchange: whoever can read the keyset, where it is stored or on its way, can decrypt every token of its keys.
 - **Keeping within a key's [limit](keys.md#limits).**
 - **Not repeating random numbers.** Two copies of a running process, or of a virtual machine restored twice from the same snapshot, can draw the same nonces. Restart the process after cloning or restoring one.
-- **Expiry, replays and moved tokens.** A token decrypts for as long as its key exists, wherever it is.
+- **Expiry, replays and moved tokens.** A token decrypts for as long as its key exists, wherever it is copied, with the same purpose and content type.
 - **Making each key independently.** A keyset with the same key twice is refused, but the library can't tell how keys were made.
 
 The realistic risks are a leaked key, a key used beyond its limit, and mistakes in this code. No practical classical attack is known that recovers a randomly made AES-256 key from what it encrypted.

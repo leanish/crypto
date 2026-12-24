@@ -14,22 +14,23 @@ How the keyset works, and how to rotate a key without losing data. Read it befor
 }
 ```
 
-**The document is a secret:** whoever reads it can decrypt everything.
+**The document is a secret:** whoever reads it can decrypt every token of its keys.
 
 | Field | Rule |
 | --- | --- |
+| `version` | Always `1` |
 | `encryption` | One or more keys. Encrypting uses the one with the latest `primaryFrom` that isn't in the future. Decrypting uses the key that the token names, whatever its `primaryFrom` |
-| `ids` | Optional, with exactly one key |
-| Key id | 1 to 16 characters from `a-z` and `0-9`. It is public, so it must say nothing about the key. It belongs to one key forever: never give it to another, even after removing the first |
-| `material` | 32 random bytes in Base64URL without padding, made independently for each key |
+| `ids` | Optional, with exactly one key, which `primary` names |
+| Key id | 1 to 16 characters from `a-z` and `0-9`. It is public, so it must say nothing about the key. The two sections can't share one. It belongs to one key forever: never give it to another, even after removing the first |
+| `material` | 32 random bytes in Base64URL without padding, made independently for each key. A document with the same material twice is refused |
 | `primaryFrom` | A UTC date and time like `2026-12-01T00:00:00Z`: a four-digit year, seconds (`00` to `59`) and the final `Z` are required, and up to nine digits of a second are allowed. No two keys share an instant, however it is written |
 
 Anything else in the document is refused, repeated or unknown fields included. `Keyset.generateJson()` writes a keyset with one key in each section.
 
 ## Rotating the encryption key
 
-1. **Add a key** to the existing document, with a `primaryFrom` in the future. Take the encryption key of a new `Keyset.generateJson()`, and check that its id was never used before. Leave `ids` as it is.
-2. **Wait.** From that instant, by its own clock, each process that has read the new document encrypts with the new key.
+1. **Add a key** to the existing document. Take the encryption key of a new `Keyset.generateJson()`, **change its `primaryFrom`, which says now, to an instant in the future,** and check that its id was never used before. Leave `ids` as it is.
+2. **Give every process the new document before that instant.** A `SecretCrypto` with a stored keyset reads it by itself. A `Crypto`, or a `SecretCrypto` whose property holds the keyset itself, has to be made again. From that instant, by its own clock, each process that has read the new document encrypts with the new key.
 3. **If the old key has to go,** decrypt and encrypt again what is still under it. Its tokens start with `v1.<key id>.`, so a query finds them.
 4. **Before removing it,** make sure that every process that writes has stopped using it, and that its writes under way have finished. The query can't tell you that: a process that couldn't read the new document still writes with the old key. Then repeat the query, and remove the key only when nothing that has to be readable needs it, backups included.
 
@@ -41,10 +42,10 @@ Anything else in the document is refused, repeated or unknown fields included. `
 
 ## Going back
 
-Move the newer key's `primaryFrom` into the future, or give an older key a later one. Processes switch as they read the document.
+Move the newer key's `primaryFrom` into the future, or give an older key one that is later than the newer key's and has already arrived. Some key's `primaryFrom` always has to be in the past, or nothing can encrypt. Processes switch as they get the document.
 
 - Restoring an older version of the document is safe only if it has every key that may have encrypted something.
-- A postponed key takes over again when its new instant arrives. Remove a compromised key instead of postponing it.
+- A postponed key takes over again when its new instant arrives. Don't just postpone a compromised key: encrypt again with another one what you still need, and then remove it.
 
 ## Limits
 
@@ -58,4 +59,4 @@ It doesn't rotate. Changing it changes every identifier, so stored ones have to 
 
 ## Why not the store's own versions
 
-A store such as Secrets Manager keeps a current and a previous version of a secret, but both are versions of one document. With them, a new key would be in use as soon as it was current, before every process had it, and an old one would be lost after two rotations. Here the document says which keys are in use, and the store's versions only help to undo a bad edit.
+A store such as Secrets Manager keeps a current and a previous version of a secret, but both are versions of one document. With them, a new key would be in use as soon as it was current, before every process had it, and after two rotations an old one would be neither the current version nor the previous one, so nothing would find it. Here the document says which keys are in use, and the store's versions only help to undo a bad edit.

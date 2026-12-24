@@ -64,7 +64,7 @@ An identifier alone doesn't let anyone find the value by trying likely ones, so 
 
 ## Keys
 
-- **Keep the keyset secret, and never lose it.** Whoever reads it can decrypt everything. Without a key, its tokens can't be read again, in backups either.
+- **Keep the keyset secret, and never lose it.** Whoever reads it can decrypt every token of its keys. Without a key, its tokens can't be read again, in backups either.
 - **Rotating means adding a key, not replacing the document.** Give the new one a `primaryFrom`, the instant when it takes over, in the future. Old tokens go on decrypting with their own key, and nothing encrypts them again.
 - **Replace the encryption key at least once a year,** and well before it has encrypted [2³² values](keys.md#limits), a count that the library can't keep.
 - **Never remove a key while something encrypted with it may have to be read,** and leave [the key for identifiers](keys.md#the-key-for-identifiers) as it is.
@@ -81,14 +81,14 @@ SecretCrypto crypto = SecretCrypto.of(secrets, "crypto.keyset");
 Encryptor emails = crypto.forPurpose("user-email");
 ```
 
-The property holds the keyset or a reference to a stored one, and is read once, here. A keyset in the property itself never changes for this `SecretCrypto`. A stored one is read by the first operation, or before it by a refresh by name, always in its current version, and again:
+The property holds the keyset or a reference to a stored one, and is read once, here. A keyset in the property itself never changes for this `SecretCrypto`. A stored one is read by the first operation, or before it by `secrets.updateLatest(name)`, with its name in the store, always in its current version, and again:
 
 - **on the next operation once 5 minutes have passed** (`refreshInterval`), to get new keys, schedule changes and removals;
-- **when a well-formed token names a key it doesn't have,** at most once every 30 seconds (`missRefreshInterval`), or sooner if the clock goes back, which bounds what made-up tokens cost. In between, such a token fails without a read. An extra read waits for any other read already under way.
+- **when a well-formed token names a key it doesn't have,** to try once more, at most once every 30 seconds (`missRefreshInterval`), or sooner if the clock goes back, which bounds what made-up tokens cost. In between, such a token fails without a read. An extra read waits for any other read already under way.
 
 `SecretCrypto.Options` changes both times. If the service has a `minRefetchInterval`, these reads can get the last answer again instead of asking the store.
 
-**If a timed read fails, or the new document isn't a valid keyset,** the last valid one stays in use, if there is one, and a problem with the document is logged without its keys. So a process stops using a removed key once it has read a valid document without it. Operations that had already started may still finish with the earlier one.
+**If a timed read fails, or the new document isn't a valid keyset,** the last valid one stays in use, if there is one. An invalid document is logged, without its keys. A failed read isn't: it goes only to secret-service's `lifecycleListener`, so set one to find out. So a process stops using a removed key once it has read a valid document without it. Operations that had already started may still finish with the earlier one.
 
 ## Errors
 
@@ -97,10 +97,10 @@ The property holds the keyset or a reference to a stored one, and is read once, 
 | `KeyConfigurationException` | The keyset is invalid, or has no key for this operation now | Fix the keyset |
 | `MalformedTokenException` | The input isn't a token, or its plaintext isn't valid text | Reject it |
 | `UnknownKeyException` | The keyset doesn't have the token's key: the keyset is out of date, the key was removed, or the token is made up | Load the current keyset, if this one may be out of date; otherwise reject it |
-| `DecryptionException` | The token was altered, or made with another key, purpose or content type | Reject it |
+| `DecryptionException` | The token was altered, or made for another purpose or content type, or with another key under the same id | Reject it |
 | `IllegalArgumentException` | An invalid purpose or domain, text that isn't valid Unicode, an identifier without parts, or a value that is too long | Fix the call |
-| `IllegalStateException` | The Java runtime's cryptography failed | Check the runtime |
+| `IllegalStateException` | The Java runtime's cryptography failed, or the property of a `SecretCrypto` has no value | Check the runtime or the property |
 
-The first four extend `CryptoException`, which is unchecked, and never carry keys, plaintexts or tokens. With `SecretCrypto`, what the store throws can arrive too, directly or as a suppressed exception, so a store's exceptions must never carry the keyset.
+The first four extend `CryptoException`, which is unchecked, and never carry keys, plaintexts or tokens. With `SecretCrypto`, what the store throws can arrive too, directly, or suppressed in an `UnknownKeyException` when the extra read for that key failed, so a store's exceptions must never carry the keyset.
 
 **Never use a token as plaintext because it failed to decrypt.** If tokens come from outside, watch the rate of `DecryptionException` and limit requests.
