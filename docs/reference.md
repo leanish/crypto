@@ -84,7 +84,7 @@ Encryptor emails = crypto.forPurpose("user-email");
 The property holds the keyset or a reference to a stored one, and is read once, here. A keyset in the property itself never changes for this `SecretCrypto`. A stored one is read by the first operation, or before it by `secrets.updateLatest(name)`, with its name in the store, always in its current version, and again:
 
 - **on the next operation once 5 minutes have passed** (`refreshInterval`), to get new keys, schedule changes and removals;
-- **when a well-formed token names a key it doesn't have,** to try once more, at most once every 30 seconds (`missRefreshInterval`), or sooner if the clock goes back, which bounds what made-up tokens cost. In between, such a token fails without a read. An extra read waits for any other read already under way.
+- **when a well-formed token names a key it doesn't have,** to try once more, at most once every 30 seconds (`missRefreshInterval`), or sooner if the clock goes back, which bounds what made-up tokens cost. In between, such a token fails without this extra read. An extra read waits for any other read already under way.
 
 `SecretCrypto.Options` changes both times. If the service has a `minRefetchInterval`, these reads can get the last answer again instead of asking the store.
 

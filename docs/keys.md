@@ -29,7 +29,7 @@ Anything else in the document is refused, repeated or unknown fields included. `
 
 ## Rotating the encryption key
 
-1. **Add a key** to the existing document. Take the encryption key of a new `Keyset.generateJson()`, **change its `primaryFrom`, which says now, to an instant in the future,** and check that its id was never used before. Leave `ids` as it is.
+1. **Add a key** to the existing document. Take the encryption key of a new `Keyset.generateJson()`, **change its `primaryFrom`, which says now, to an instant in the future that is later than every other key's,** and check that its id was never used before. Leave `ids` as it is.
 2. **Give every process the new document before that instant.** A `SecretCrypto` with a stored keyset reads it by itself. A `Crypto`, or a `SecretCrypto` whose property holds the keyset itself, has to be made again. From that instant, by its own clock, each process that has read the new document encrypts with the new key.
 3. **If the old key has to go,** decrypt and encrypt again what is still under it. Its tokens start with `v1.<key id>.`, so a query finds them.
 4. **Before removing it,** make sure that every process that writes has stopped using it, and that its writes under way have finished. The query can't tell you that: a process that couldn't read the new document still writes with the old key. Then repeat the query, and remove the key only when nothing that has to be readable needs it, backups included.
@@ -42,7 +42,7 @@ Anything else in the document is refused, repeated or unknown fields included. `
 
 ## Going back
 
-Move the newer key's `primaryFrom` into the future, or give an older key one that is later than the newer key's and has already arrived. Some key's `primaryFrom` always has to be in the past, or nothing can encrypt. Processes switch as they get the document.
+Move the newer key's `primaryFrom` into the future, or give the older key one that has already arrived and is later than any other that has. The rule is always the same: of all the keys, the latest `primaryFrom` that has arrived encrypts, and with none nothing can. Processes switch as they get the document.
 
 - Restoring an older version of the document is safe only if it has every key that may have encrypted something.
 - A postponed key takes over again when its new instant arrives. Don't just postpone a compromised key: encrypt again with another one what you still need, and then remove it.
