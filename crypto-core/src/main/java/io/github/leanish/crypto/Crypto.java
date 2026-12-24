@@ -21,7 +21,8 @@ public final class Crypto {
     }
 
     /**
-     * Uses the keys of a keyset, each from its {@code primaryFrom} by the system's clock.
+     * Uses the keys of a keyset. By the system's clock, it encrypts with the one whose {@code primaryFrom} arrived last. It
+     * decrypts with the one that the token names, whatever its {@code primaryFrom}.
      *
      * @throws IllegalStateException when the Java runtime's cryptography doesn't work
      */
@@ -30,7 +31,7 @@ public final class Crypto {
     }
 
     /**
-     * Uses the keys of a keyset, each from its {@code primaryFrom} by the given clock. The clock decides nothing else.
+     * Uses the keys of a keyset as {@link #of(Keyset)} does, but by the given clock, which decides only which key encrypts.
      *
      * @throws IllegalStateException when the Java runtime's cryptography doesn't work
      */

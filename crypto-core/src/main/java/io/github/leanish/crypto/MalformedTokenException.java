@@ -5,7 +5,7 @@
  */
 package io.github.leanish.crypto;
 
-/** The input isn't a token this version can read. Reject it. */
+/** The input isn't a token this version can read, or its plaintext, decrypted as text, isn't UTF-8. Reject it. */
 public final class MalformedTokenException extends CryptoException {
 
     MalformedTokenException(String message) {

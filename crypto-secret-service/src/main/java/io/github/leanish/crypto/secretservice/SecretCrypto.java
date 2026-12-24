@@ -25,8 +25,9 @@ import io.github.leanish.secretservice.SecretService;
  * Does what {@link Crypto} does with the keyset that a secret-service property holds or refers to, and follows the changes
  * of a stored one. Safe for concurrent use.
  *
- * <p>The first operation reads the keyset. It is read again, by an operation, every {@link Options#refreshInterval} and
- * when a token names a key it doesn't have. A new document that isn't a valid keyset is logged and changes nothing.
+ * <p>The first operation reads a stored keyset. It is read again, by an operation, every {@link Options#refreshInterval} and
+ * when a token names a key it doesn't have. A new document that isn't a valid keyset is logged and changes nothing. A keyset
+ * in the property itself never changes.
  */
 public final class SecretCrypto {
 

@@ -101,6 +101,6 @@ The property holds the keyset or a reference to a stored one, and is read once, 
 | `IllegalArgumentException` | An invalid purpose or domain, text that isn't valid Unicode, an identifier without parts, or a value that is too long | Fix the call |
 | `IllegalStateException` | The Java runtime's cryptography failed, or the property of a `SecretCrypto` has no value | Check the runtime or the property |
 
-The first four extend `CryptoException`, which is unchecked, and never carry keys, plaintexts or tokens. With `SecretCrypto`, what the store throws can arrive too, directly, or suppressed in an `UnknownKeyException` when the extra read for that key failed, so a store's exceptions must never carry the keyset.
+The first four extend `CryptoException`, which is unchecked, and never carry keys, plaintexts or tokens. With `SecretCrypto`, what the store throws can arrive too, directly, or suppressed in an `UnknownKeyException` when the extra read for that key failed, so a store's exceptions must never carry the keyset. If that read worked but its keyset was rejected, the `UnknownKeyException` carries the reason instead, also suppressed.
 
 **Never use a token as plaintext because it failed to decrypt.** If tokens come from outside, watch the rate of `DecryptionException` and limit requests.
