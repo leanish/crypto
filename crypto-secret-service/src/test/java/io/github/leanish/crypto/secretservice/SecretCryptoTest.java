@@ -218,20 +218,16 @@ class SecretCryptoTest {
     }
 
     @Test
-    void doesNotReadTheKeysetForMalformedTokens() {
-        assertThatThrownBy(() -> encryptor.decrypt("nonsense")).isInstanceOf(MalformedTokenException.class);
-        assertThatThrownBy(() -> encryptor.decryptBytes("nonsense")).isInstanceOf(MalformedTokenException.class);
-
-        assertThat(store.currentFetches(SECRET)).isZero();
+    void readsTheFirstKeysetBeforeCheckingTheToken() {
+        assertThatThrownBy(() -> encryptor.decrypt("nonsense")).isInstanceOf(UnknownSecretException.class);
     }
 
     @Test
-    void doesNotDoADueRefreshForMalformedTokens() {
+    void doesNotReadTheKeysetAgainForMalformedTokens() {
         store.put(SECRET, keyset("a"));
-        encryptor.encrypt("abc");
-        clock.advance(FIVE_MINUTES);
 
         assertThatThrownBy(() -> encryptor.decrypt("nonsense")).isInstanceOf(MalformedTokenException.class);
+        assertThatThrownBy(() -> encryptor.decryptBytes("nonsense")).isInstanceOf(MalformedTokenException.class);
 
         assertThat(store.currentFetches(SECRET)).isEqualTo(1);
     }

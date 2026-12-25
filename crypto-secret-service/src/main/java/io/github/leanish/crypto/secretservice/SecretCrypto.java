@@ -123,7 +123,7 @@ public final class SecretCrypto {
 
     /** Decrypts, and when the keyset doesn't have the token's key, reads the keyset again and tries once more. */
     private <R> R decrypt(String token, Function<Crypto, R> operation) {
-        Crypto.requireWellFormed(token);
+        Objects.requireNonNull(token, "token");
         try {
             return withCurrent(operation);
         } catch (UnknownKeyException e) {

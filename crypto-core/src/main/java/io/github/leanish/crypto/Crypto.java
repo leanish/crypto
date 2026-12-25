@@ -80,15 +80,4 @@ public final class Crypto {
     public static String requireValidName(String name) {
         return Names.requireValid(Objects.requireNonNull(name, "name"));
     }
-
-    /**
-     * Checks that a text has the format of a token, for code that doesn't have a keyset yet. It may still not decrypt.
-     *
-     * @return the token
-     * @throws MalformedTokenException when it doesn't
-     */
-    public static String requireWellFormed(String token) {
-        Token.parse(token);
-        return token;
-    }
 }
