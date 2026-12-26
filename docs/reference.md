@@ -90,7 +90,7 @@ The property holds the keyset or a reference to a stored one, and is read once, 
 
 **A malformed token is checked after getting the keyset,** so it can cause the first read or a timed one, but never an extra one. If there is no keyset to use, at the start or once the store has failed for too long, the error is about that instead of `MalformedTokenException`. Only `crypto-core` knows the format: checking it earlier, from `crypto-secret-service`, would take one more public method.
 
-**If a timed read fails,** the last keyset stays in use until an hour after it was last read, by the service's clock and its [rule for when it goes back](https://github.com/leanish/secret-service/blob/main/docs/reference.md#by-time). Then operations fail with the store's error until a read works. secret-service logs both moments, and its `lifecycleListener` can raise an alarm. Its `maxAgeIfError` changes the hour: raise it if your `refreshInterval` is an hour or more.
+**If a timed read fails,** the last keyset stays in use until an hour after it was last read, [as secret-service measures time](https://github.com/leanish/secret-service/blob/main/docs/reference.md#by-time). Then operations fail with the store's error until a read works. secret-service logs both moments, and its `lifecycleListener` can raise an alarm. Its `maxAgeIfError` changes the hour: raise it if your `refreshInterval` is an hour or more.
 
 **If the new document isn't a valid keyset,** the last valid one stays in use, if there is one, with no time limit. It is logged, without its keys.
 
