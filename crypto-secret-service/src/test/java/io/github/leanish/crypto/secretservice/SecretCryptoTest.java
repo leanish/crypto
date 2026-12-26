@@ -65,6 +65,7 @@ class SecretCryptoTest {
             .store(store)
             .externalReferencePrefix("stored:")
             .clock(clock)
+            .refreshAhead(false)
             .build();
     private final SecretCrypto crypto = newAdapter();
     private final Encryptor encryptor = crypto.forPurpose("test");
@@ -262,6 +263,24 @@ class SecretCryptoTest {
 
         assertThatThrownBy(() -> encryptor.decrypt("nonsense")).isInstanceOf(MalformedTokenException.class);
         assertThat(store.currentFetches(SECRET)).isEqualTo(2);
+    }
+
+    @Test
+    void usesTheLastKeysetForAnHourWhileTheStoreFails() {
+        store.put(SECRET, keyset("a"));
+        String token = encryptor.encrypt("abc");
+        IllegalStateException outage = new IllegalStateException("throttled");
+
+        clock.advance(Duration.ofHours(1).minus(ONE_MILLISECOND));
+        store.failNext(SECRET, outage);
+        assertThat(encryptor.decrypt(token)).isEqualTo("abc");
+
+        clock.advance(ONE_MILLISECOND);
+        for (String text : List.of(token, "nonsense")) {
+            store.failNext(SECRET, outage);
+            assertThatThrownBy(() -> encryptor.decrypt(text)).isSameAs(outage);
+        }
+        assertThat(encryptor.decrypt(token)).isEqualTo("abc");
     }
 
     @Test
