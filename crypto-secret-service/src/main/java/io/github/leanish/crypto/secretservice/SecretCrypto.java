@@ -154,8 +154,8 @@ public final class SecretCrypto {
      * @param missRefreshInterval how long after a token with an unknown key asks for a read of the keyset another token can
      *     ask for one, which bounds what made-up tokens cost. If the clock goes back, one can at once. While another read is
      *     under way, these wait for it, and then follow one another
-     * @param clock measures {@code missRefreshInterval} and decides which key encrypts; {@code refreshInterval} goes by
-     *     secret-service's clock
+     * @param clock measures {@code missRefreshInterval} and decides which key encrypts; {@code refreshInterval} is
+     *     measured by secret-service
      */
     public record Options(Duration refreshInterval, Duration missRefreshInterval, Clock clock) {
 
