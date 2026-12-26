@@ -20,10 +20,10 @@ class TokenTest {
 
     @Test
     void acceptsTheShortestAndTheLongest() {
-        assertThat(Crypto.requireWellFormed("v1.a." + BODY)).isEqualTo("v1.a." + BODY);
+        assertThat(Token.parse("v1.a." + BODY).toText()).isEqualTo("v1.a." + BODY);
 
         String longest = "v1.0123456789abcdef." + Base64Url.encode(new byte[MAX_BODY_BYTES]);
-        assertThat(Crypto.requireWellFormed(longest)).isEqualTo(longest);
+        assertThat(Token.parse(longest).toText()).isEqualTo(longest);
         assertMalformed(longest + "A", "it is too long");
         assertMalformed("v1.a." + Base64Url.encode(new byte[MAX_BODY_BYTES + 1]), "body is too long");
     }
@@ -69,7 +69,7 @@ class TokenTest {
     }
 
     private static void assertMalformed(String text, String problem) {
-        assertThatThrownBy(() -> Crypto.requireWellFormed(text)).isInstanceOf(MalformedTokenException.class)
+        assertThatThrownBy(() -> Token.parse(text)).isInstanceOf(MalformedTokenException.class)
                 .hasMessageContaining(problem);
     }
 }

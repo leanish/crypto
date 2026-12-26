@@ -70,7 +70,8 @@ public final class SecretCrypto {
      * Encrypts and decrypts one kind of data with the current keyset. See {@link Crypto#forPurpose}.
      *
      * <p>Its operations also throw what secret-service does when the first read of the keyset fails, and
-     * {@link KeyConfigurationException} when that first keyset is invalid.
+     * {@link KeyConfigurationException} when that first keyset is invalid. Decrypting gets a keyset before it looks at the
+     * token, so with a malformed token these come first.
      *
      * @throws IllegalArgumentException when the purpose isn't valid
      */
@@ -123,7 +124,7 @@ public final class SecretCrypto {
 
     /** Decrypts, and when the keyset doesn't have the token's key, reads the keyset again and tries once more. */
     private <R> R decrypt(String token, Function<Crypto, R> operation) {
-        Crypto.requireWellFormed(token);
+        Objects.requireNonNull(token, "token");
         try {
             return withCurrent(operation);
         } catch (UnknownKeyException e) {

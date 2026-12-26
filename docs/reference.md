@@ -86,7 +86,9 @@ The property holds the keyset or a reference to a stored one, and is read once, 
 - **on the next operation once 5 minutes have passed** (`refreshInterval`), to get new keys, schedule changes and removals;
 - **when a well-formed token names a key it doesn't have,** to try once more, at most once every 30 seconds (`missRefreshInterval`), or sooner if the clock goes back, which bounds what made-up tokens cost. In between, such a token fails without this extra read. An extra read waits for any other read already under way.
 
-`SecretCrypto.Options` changes both times. If the service has a `minRefetchInterval`, these reads can get the last answer again instead of asking the store.
+`SecretCrypto.Options` changes both times.
+
+**A malformed token** doesn't cause an extra read, but it's checked after getting the keyset. So it can cause the first read or a timed one, and if there is no keyset to use, the error is about that instead of `MalformedTokenException`.
 
 **If a timed read fails, or the new document isn't a valid keyset,** the last valid one stays in use, if there is one. An invalid document is logged, without its keys. A failed read isn't: it goes only to secret-service's `lifecycleListener`, so set one to find out. So a process stops using a removed key once it has read a valid document without it. Operations that had already started may still finish with the earlier one.
 
