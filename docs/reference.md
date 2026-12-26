@@ -88,6 +88,8 @@ The property holds the keyset or a reference to a stored one, and is read once, 
 
 `SecretCrypto.Options` changes both times.
 
+**A malformed token** doesn't cause an extra read, but it's checked after getting the keyset. So it can cause the first read or a timed one, and if there is no keyset to use, the error is about that instead of `MalformedTokenException`.
+
 **If a timed read fails, or the new document isn't a valid keyset,** the last valid one stays in use, if there is one. An invalid document is logged, without its keys. A failed read isn't: it goes only to secret-service's `lifecycleListener`, so set one to find out. So a process stops using a removed key once it has read a valid document without it. Operations that had already started may still finish with the earlier one.
 
 ## Errors

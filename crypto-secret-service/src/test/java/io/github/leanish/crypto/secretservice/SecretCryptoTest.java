@@ -232,6 +232,38 @@ class SecretCryptoTest {
         assertThat(store.currentFetches(SECRET)).isEqualTo(1);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void doesADueRefreshBeforeRefusingAMalformedToken(boolean bytes) {
+        store.put(SECRET, keyset("a"));
+        encryptor.encrypt("abc");
+        store.rotate(SECRET, keyset("a", "b"));
+        clock.advance(FIVE_MINUTES);
+
+        assertThatThrownBy(() -> {
+            if (bytes) {
+                encryptor.decryptBytes("nonsense");
+            } else {
+                encryptor.decrypt("nonsense");
+            }
+        }).isInstanceOf(MalformedTokenException.class);
+
+        assertThat(store.currentFetches(SECRET)).isEqualTo(2);
+        assertThat(encryptor.encrypt("abc")).startsWith("v1.b.");
+        assertThat(store.currentFetches(SECRET)).isEqualTo(2);
+    }
+
+    @Test
+    void stillRefusesAMalformedTokenWhenADueRefreshFails() {
+        store.put(SECRET, keyset("a"));
+        encryptor.encrypt("abc");
+        store.failNext(SECRET, new IllegalStateException("throttled"));
+        clock.advance(FIVE_MINUTES);
+
+        assertThatThrownBy(() -> encryptor.decrypt("nonsense")).isInstanceOf(MalformedTokenException.class);
+        assertThat(store.currentFetches(SECRET)).isEqualTo(2);
+    }
+
     @Test
     void refusesNullsWithoutReadingTheKeyset() {
         IdGenerator ids = crypto.idsFor("user");
