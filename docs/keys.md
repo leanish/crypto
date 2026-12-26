@@ -36,7 +36,7 @@ Anything else in the document is refused, repeated or unknown fields included. `
 
 **How long to wait.** Before `primaryFrom`, leave more than `refreshInterval`, the store's latency and the clocks' differences together. A day is a good default. Check it where the document is published, because the library can't know when that was.
 
-**A process that couldn't read the new document** keeps encrypting with the old key, which works while that key is there. It fails to read tokens of the new key until it gets the document: the store has to return it, and `missRefreshInterval` has to allow asking for it.
+**A process that couldn't read the new document** keeps encrypting with the old key, which works while that key is there. If the store itself fails, it stops about an hour after its last read, unless you [change that](reference.md#with-secret-service). It fails to read tokens of the new key until it gets the document: the store has to return it, and `missRefreshInterval` has to allow asking for it.
 
 **Removing a key isn't part of rotating.** Once a process uses a document without it, every token under it fails there with `UnknownKeyException`, in backups too, until the key is back.
 

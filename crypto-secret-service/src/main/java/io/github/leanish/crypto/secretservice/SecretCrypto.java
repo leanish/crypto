@@ -26,7 +26,8 @@ import io.github.leanish.secretservice.SecretService;
  * of a stored one. Safe for concurrent use.
  *
  * <p>The first operation reads a stored keyset. It is read again, by an operation, every {@link Options#refreshInterval} and
- * when a token names a key it doesn't have. A new document that isn't a valid keyset is logged and changes nothing. A keyset
+ * when a token names a key it doesn't have. While that read fails, the last keyset is used for as long as the service's
+ * {@code maxAgeIfError} allows. A new document that isn't a valid keyset is logged and changes nothing. A keyset
  * in the property itself never changes.
  */
 public final class SecretCrypto {
@@ -69,8 +70,8 @@ public final class SecretCrypto {
     /**
      * Encrypts and decrypts one kind of data with the current keyset. See {@link Crypto#forPurpose}.
      *
-     * <p>Its operations also throw what secret-service does when the first read of the keyset fails, and
-     * {@link KeyConfigurationException} when that first keyset is invalid. Decrypting gets a keyset before it looks at the
+     * <p>Its operations also throw what secret-service does when there is no keyset to use and reading it fails, and
+     * {@link KeyConfigurationException} when there has been no valid one. Decrypting gets a keyset before it looks at the
      * token, so with a malformed token these come first.
      *
      * @throws IllegalArgumentException when the purpose isn't valid
@@ -82,8 +83,8 @@ public final class SecretCrypto {
     /**
      * Derives identifiers for one kind of data with the current keyset. See {@link Crypto#idsFor}.
      *
-     * <p>{@link IdGenerator#of} also throws what secret-service does when the first read of the keyset fails, and
-     * {@link KeyConfigurationException} when that first keyset is invalid or the current one has no key for identifiers.
+     * <p>{@link IdGenerator#of} also throws what secret-service does when there is no keyset to use and reading it fails, and
+     * {@link KeyConfigurationException} when there has been no valid one or the current one has no key for identifiers.
      *
      * @throws IllegalArgumentException when the domain isn't valid
      */
@@ -148,7 +149,8 @@ public final class SecretCrypto {
     /**
      * How a {@link SecretCrypto} follows its keyset.
      *
-     * @param refreshInterval how long after reading the keyset an operation reads it again
+     * @param refreshInterval how long after reading the keyset an operation reads it again. By default the service does it a
+     *     little earlier
      * @param missRefreshInterval how long after a token with an unknown key asks for a read of the keyset another token can
      *     ask for one, which bounds what made-up tokens cost. If the clock goes back, one can at once. While another read is
      *     under way, these wait for it, and then follow one another
